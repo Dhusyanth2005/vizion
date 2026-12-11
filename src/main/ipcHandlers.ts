@@ -67,6 +67,7 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
   ipcMain.handle('brightness:set', (_e, level: number) => native.setBrightness(level))
 
   // ─── Taskbar apps ──────────────────────────────────────────────────────────
+  ipcMain.on('taskbar:resize', (_e, width: number) => wm.setTaskbarPillWidth(width))
   ipcMain.handle('taskbar:apps',   () => native.getRunningApps())          // async ✓
   ipcMain.handle('taskbar:launch', async (_e, hwnd: number) => {
     const taskbarWin = wm.get('taskbar')

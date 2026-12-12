@@ -255,7 +255,7 @@ export const Island: React.FC = () => {
     glassAnimTimerRef.current = window.setTimeout(() => {
       glassAnimTimerRef.current = null
       setGlassAnimating(false)
-    }, targetH > 80 ? 280 : 200)
+    }, targetH > 80 ? 220 : 160)
   }, [isGlass, targetW, targetH])
   useEffect(() => () => {
     if (glassAnimTimerRef.current !== null) window.clearTimeout(glassAnimTimerRef.current)

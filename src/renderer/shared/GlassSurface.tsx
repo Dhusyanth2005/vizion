@@ -75,6 +75,9 @@ export type GlassSurfaceOptions = {
   animating?: boolean
   tintColor?: string
   bottomBoost?: number
+  resizeDebounceMs?: number
+  resizeThresholdW?: number
+  stretchToleranceW?: number
 }
 
 export type GlassSurfaceSvgData = {
@@ -119,10 +122,11 @@ export const GlassBackdropLayer: React.FC<{
   wallpaper: BackdropWallpaperData | null
   offsetX?: number
   offsetY?: number
+  imgRef?: React.Ref<HTMLImageElement>
   backdropFilter?: string
   backgroundColor?: string
   boxShadow?: string
-}> = ({ wallpaper, offsetX, offsetY, backdropFilter, backgroundColor, boxShadow }) => (
+}> = ({ wallpaper, offsetX, offsetY, imgRef, backdropFilter, backgroundColor, boxShadow }) => (
   <>
     {wallpaper?.dataUrl && (
       offsetX !== undefined && offsetY !== undefined ? (
@@ -139,13 +143,15 @@ export const GlassBackdropLayer: React.FC<{
           }}
         >
           <img
+            ref={imgRef}
             src={wallpaper.dataUrl}
             alt=""
             draggable={false}
             style={{
               position: 'absolute',
-              left: -(wallpaper.winX + offsetX),
-              top: -(wallpaper.winY + offsetY),
+              left: 0,
+              top: 0,
+              transform: `translate3d(${-(wallpaper.winX + offsetX)}px, ${-(wallpaper.winY + offsetY)}px, 0)`,
               width: wallpaper.screenW,
               height: wallpaper.screenH,
               maxWidth: 'none',
@@ -270,6 +276,8 @@ export default function GlassSurface({
       const id = `lg-${reactId}-${size.w}x${size.h}-${Date.now().toString(36)}`
       setFilter({
         id,
+        w: size.w,
+        h: size.h,
         svg: buildFilterSvg({
           id,
           mapUrl,
@@ -378,6 +386,9 @@ export function useGlassSurface({
   animating = false,
   tintColor = '255 255 255',
   bottomBoost = 1,
+  resizeDebounceMs = 120,
+  resizeThresholdW = 6,
+  stretchToleranceW = 60,
 }: GlassSurfaceOptions) {
   const reactId = useId().replace(/:/g, '')
   const ref = useRef<HTMLDivElement>(null)
@@ -417,13 +428,19 @@ export function useGlassSurface({
       timer = window.setTimeout(() => {
         timer = null
         setSize((prev) =>
-          Math.abs(prev.w - nw) < 6 && Math.abs(prev.h - nh) < 4 ? prev : { w: nw, h: nh },
+          Math.abs(prev.w - nw) < resizeThresholdW && Math.abs(prev.h - nh) < 4 ? prev : { w: nw, h: nh },
         )
-      }, 120)
+      }, resizeDebounceMs)
     }
 
     const rect = el.getBoundingClientRect()
-    if (rect.width > 1 && rect.height > 1) update(rect.width, rect.height)
+    if (rect.width > 1 && rect.height > 1) {
+      const rw = Math.max(1, Math.round(rect.width))
+      const rh = Math.max(1, Math.round(rect.height))
+      setSize((prev) =>
+        Math.abs(prev.w - rw) < 6 && Math.abs(prev.h - rh) < 4 ? prev : { w: rw, h: rh },
+      )
+    }
 
     const ro = new ResizeObserver(([entry]) => {
       if (!entry) return
@@ -455,7 +472,7 @@ export function useGlassSurface({
     if (!refractive || size.w <= 1 || size.h <= 1) return
     let cancelled = false
 
-    const timer = window.setTimeout(async () => {
+    const build = async () => {
       const innerW = Math.max(2, size.w - Math.max(0, edgeInsetX) * 2)
       const mapUrl = await generateDisplacementBlobUrl({
         width: size.w,
@@ -490,11 +507,11 @@ export function useGlassSurface({
           frost,
         }),
       })
-    }, 16)
+    }
+    void build()
 
     return () => {
       cancelled = true
-      window.clearTimeout(timer)
     }
   }, [refractive, size.w, size.h, borderRadius, bezelWidth, edgeInsetX, clipPath2d, bottomBoost, scale, aberration, frost, reactId])
 
@@ -520,7 +537,7 @@ export function useGlassSurface({
   const liveH = liveRect ? Math.round(liveRect.height) : size.h
   const filterMatchesSize = Boolean(
     filter &&
-      Math.abs(filter.w - liveW) < 60 &&
+      Math.abs(filter.w - liveW) < stretchToleranceW &&
       Math.abs(filter.h - liveH) < 12,
   )
 

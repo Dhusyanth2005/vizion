@@ -31,6 +31,7 @@ export class WindowManager {
   private _taskbarPillW = 0
   private _islandAutoHideTimer: ReturnType<typeof setTimeout> | null = null
   private _stopFgWatch: (() => void) | null = null
+  private _stopFgHwndWatch: (() => void) | null = null
   private _onDesktop = false
   private _islandVisible = false
   private _islandW = 220
@@ -223,7 +224,7 @@ export class WindowManager {
         return
       }
 
-      const shouldBeVisible = atBottomEdge || overShownBar
+      const shouldBeVisible = this._onDesktop || atBottomEdge || overShownBar
 
       if (shouldBeVisible) {
         outsideSince = 0  // reset debounce counter
@@ -233,14 +234,17 @@ export class WindowManager {
             clearTimeout(this._taskbarHideTimeout)
             this._taskbarHideTimeout = null
           }
-          setIgnore(false)
           if (!win.isVisible()) win.showInactive()
-          win.setOpacity(1)
-          win.setAlwaysOnTop(true, 'screen-saver')
-          win.moveTop()
-          win.webContents.send('taskbar:visibility', true)
+          setIgnore(!(overShownBar || atBottomEdge))
+          void captureScreenBackdropForWindow(win, 250).finally(() => {
+            if (win.isDestroyed() || !this._taskbarVisible) return
+            win.setOpacity(1)
+            win.setAlwaysOnTop(true, 'screen-saver')
+            win.moveTop()
+            win.webContents.send('taskbar:visibility', true)
+          })
         } else {
-          setIgnore(!overShownBar && !atBottomEdge)
+          setIgnore(!(overShownBar || atBottomEdge))
         }
       } else {
         // Start debounce timer on first miss
@@ -254,6 +258,7 @@ export class WindowManager {
           this._taskbarHideTimeout = setTimeout(() => {
             if (!this._taskbarVisible && !win.isDestroyed()) {
               win.setOpacity(0)
+              win.webContents.send('backdrop:wallpaper', null)
             }
           }, 230)
         }
@@ -328,6 +333,7 @@ export class WindowManager {
     win.on('closed', () => {
       if (this._islandAutoHideTimer) { clearTimeout(this._islandAutoHideTimer); this._islandAutoHideTimer = null }
       if (this._stopFgWatch) { this._stopFgWatch(); this._stopFgWatch = null }
+      if (this._stopFgHwndWatch) { this._stopFgHwndWatch(); this._stopFgHwndWatch = null }
     })
 
     return win
@@ -336,6 +342,7 @@ export class WindowManager {
   private _startIslandAutoHide(win: BrowserWindow): void {
     if (this._islandAutoHideTimer) clearTimeout(this._islandAutoHideTimer)
     if (this._stopFgWatch) this._stopFgWatch()
+    if (this._stopFgHwndWatch) this._stopFgHwndWatch()
 
     this._stopFgWatch = native.watchForegroundDesktop((onDesktop) => {
       const prev = this._onDesktop
@@ -343,6 +350,21 @@ export class WindowManager {
       if (prev && !onDesktop && !win.isDestroyed()) {
         win.webContents.send('backdrop:wallpaper', null)
       }
+    })
+
+    this._stopFgHwndWatch = native.watchForegroundHwnd(() => {
+      if (win.isDestroyed() || !this._islandVisible) return
+      // Active window changed (e.g. Alt+Tab while Notch is open): drop opacity briefly,
+      // wait 1 frame for DWM to paint the new window, recapture, and restore opacity.
+      win.setOpacity(0)
+      win.webContents.send('backdrop:wallpaper', null)
+      setTimeout(() => {
+        if (win.isDestroyed() || !this._islandVisible) return
+        void captureScreenBackdropForWindow(win, 250).finally(() => {
+          if (win.isDestroyed() || !this._islandVisible) return
+          win.setOpacity(1)
+        })
+      }, 30)
     })
 
     let outsideSince = 0

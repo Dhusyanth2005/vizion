@@ -946,12 +946,13 @@ let _win32Child: ReturnType<typeof spawn> | null = null
 let _win32Tmp = ''
 let _win32TbCount = 0
 const _win32FgListeners = new Set<(onDesktop: boolean) => void>()
+const _win32FgHwndListeners = new Set<(hwnd: number) => void>()
 const _win32AppsListeners = new Set<(apps: AppInfo[]) => void>()
 let _lastFgDesktop: boolean | null = null
 let _lastWin32Apps: AppInfo[] | null = null
 
 function maybeStopWin32Watcher(): void {
-  if (_win32TbCount === 0 && _win32FgListeners.size === 0 && _win32AppsListeners.size === 0) {
+  if (_win32TbCount === 0 && _win32FgListeners.size === 0 && _win32FgHwndListeners.size === 0 && _win32AppsListeners.size === 0) {
     try { _win32Child?.kill() } catch { }
     _win32Child = null
     try { if (_win32Tmp) unlinkSync(_win32Tmp) } catch { }
@@ -1080,6 +1081,7 @@ function Guard-Tray($h) {
 
 $fgSb = New-Object System.Text.StringBuilder 128
 $lastFg = ''
+$lastFgHwnd = [Int64]0
 $skip = 'TextInputHost','SearchHost','ShellExperienceHost','StartMenuExperienceHost','LockApp','LogonUI','ScreenClippingHost','Video.UI','msedgewebview2'
 $iconCache = @{}
 $procCache = @{}
@@ -1114,6 +1116,14 @@ while ($true) {
             $lastFg = $fgState
             [Console]::Out.WriteLine("FG:$fgState")
             [Console]::Out.Flush()
+        }
+        if ($hf -ne [IntPtr]::Zero -and $wpid -ne ${selfPid}) {
+            $hwndVal = $hf.ToInt64()
+            if ($hwndVal -ne $lastFgHwnd) {
+                $lastFgHwnd = $hwndVal
+                [Console]::Out.WriteLine("FGHWND:$hwndVal")
+                [Console]::Out.Flush()
+            }
         }
 
         if (($tick % 8) -eq 0) {
@@ -1238,6 +1248,11 @@ while ($true) {
         const onDesk = line === 'FG:D'
         _lastFgDesktop = onDesk
         for (const fn of _win32FgListeners) { try { fn(onDesk) } catch { } }
+      } else if (line.startsWith('FGHWND:')) {
+        const hwnd = Number(line.slice(7))
+        if (Number.isFinite(hwnd) && hwnd > 0) {
+          for (const fn of _win32FgHwndListeners) { try { fn(hwnd) } catch { } }
+        }
       } else if (line.startsWith('APPS:')) {
         const json = line.slice(5)
         decodeRunningApps(json, false).then((apps) => {
@@ -2865,6 +2880,15 @@ ConvertTo-Json -InputObject @($list) -Compress -Depth 2
     }
     return () => {
       _win32FgListeners.delete(onChange)
+      maybeStopWin32Watcher()
+    }
+  },
+
+  watchForegroundHwnd(onChange: (hwnd: number) => void): () => void {
+    _win32FgHwndListeners.add(onChange)
+    ensureWin32Watcher()
+    return () => {
+      _win32FgHwndListeners.delete(onChange)
       maybeStopWin32Watcher()
     }
   },

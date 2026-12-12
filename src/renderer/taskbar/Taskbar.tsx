@@ -8,7 +8,7 @@ import { Wifi, WifiOff, EthernetPort, Volume2, VolumeX, Battery, BatteryCharging
 import { AppIcon } from './AppIcon'
 import { useAppConfig } from '../shared/useConfig'
 import { FONT_OPTIONS, SURFACE_OPTIONS } from '../../shared/configSchema'
-import { useGlassSurface, GlassSurfaceSvg } from '../shared/GlassSurface'
+import { useGlassSurface, GlassSurfaceSvg, useBackdropWallpaper, GlassBackdropLayer } from '../shared/GlassSurface'
 import GradualBlur from '../shared/GradualBlur'
 
 export interface AppInfo {
@@ -43,39 +43,91 @@ export const Taskbar: React.FC = () => {
   const glassLevel = Math.max(0, Math.min(100, config.appearance.glassLevel ?? 100))
   const isHighGlass = glassLevel >= 75
   const glassFactor = glassLevel / 100
+  const [dockHovering, setDockHovering] = useState(false)
+  const dockHoverLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const enterDockHover = useCallback(() => {
+    if (dockHoverLeaveTimerRef.current) {
+      clearTimeout(dockHoverLeaveTimerRef.current)
+      dockHoverLeaveTimerRef.current = null
+    }
+    setDockHovering(true)
+  }, [])
+  const leaveDockHover = useCallback(() => {
+    if (dockHoverLeaveTimerRef.current) clearTimeout(dockHoverLeaveTimerRef.current)
+    dockHoverLeaveTimerRef.current = setTimeout(() => {
+      dockHoverLeaveTimerRef.current = null
+      setDockHovering(false)
+    }, 220)
+  }, [])
+  useEffect(() => () => {
+    if (dockHoverLeaveTimerRef.current) clearTimeout(dockHoverLeaveTimerRef.current)
+  }, [])
   const liquidGlass = useGlassSurface({
     enabled: !isDocked && !isBlurred && isGlass,
     borderRadius: taskbarRadius,
+    animating: showDockedEffect && dockHovering,
     refraction: glassLevel >= 20,
     tintColor: '255 255 255',
-    backgroundOpacity: isHighGlass ? 0.08 : 0.08 + (1 - glassFactor) * 0.14,
-    displace: isHighGlass ? 8 : Math.max(1.5, Number((8 * glassFactor).toFixed(1))),
-    saturation: isHighGlass ? 1.85 : 1.25 + 0.6 * glassFactor,
-    distortionScale: isHighGlass ? 68 : Math.round(68 * glassFactor),
+    backgroundOpacity: isHighGlass ? 0.03 : 0.03 + (1 - glassFactor) * 0.1,
+    displace: isHighGlass ? 0.35 : Math.max(0.2, Number((0.35 * glassFactor).toFixed(2))),
+    saturation: isHighGlass ? 1.45 : 1.15 + 0.3 * glassFactor,
+    distortionScale: isHighGlass ? 60 : Math.round(60 * glassFactor),
     redOffset: 0,
     greenOffset: 0,
     blueOffset: isHighGlass ? 8 : Number((8 * glassFactor).toFixed(1)),
-    bezelWidth: isHighGlass ? 28 : Math.max(10, Math.round(28 * (0.4 + 0.6 * glassFactor))),
+    bezelWidth: isHighGlass ? 20 : Math.max(8, Math.round(20 * (0.4 + 0.6 * glassFactor))),
+    resizeDebounceMs: 600,
+    resizeThresholdW: 400,
+    stretchToleranceW: 450,
   })
 
-  // Keep main-process auto-hide hitbox synced with actual rendered pill width
+  // Keep main-process auto-hide hitbox synced with actual rendered pill width & backdrop offset
   const pillMeasureRef = useRef<HTMLDivElement>(null)
+  const backdropImgRef = useRef<HTMLImageElement>(null)
+  const [pillOffset, setPillOffset] = useState({ x: 0, y: 0 })
+  const backdropWallpaper = useBackdropWallpaper(isGlass)
+  const backdropWallpaperRef = useRef(backdropWallpaper)
+  backdropWallpaperRef.current = backdropWallpaper
+  const syncBackdropImg = useCallback(() => {
+    const el = pillMeasureRef.current
+    const img = backdropImgRef.current
+    const wp = backdropWallpaperRef.current
+    if (!el || !img || !wp) return
+    const r = el.getBoundingClientRect()
+    img.style.transform = `translate3d(${-(wp.winX + r.left)}px, ${-(wp.winY + r.top)}px, 0)`
+  }, [])
+  useEffect(() => {
+    syncBackdropImg()
+  }, [backdropWallpaper, syncBackdropImg])
+  const setPillRef = useCallback((node: HTMLDivElement | null) => {
+    ;(pillMeasureRef as React.MutableRefObject<HTMLDivElement | null>).current = node
+    if (!isDocked && !isBlurred) {
+      ;(liquidGlass.ref as React.MutableRefObject<HTMLDivElement | null>).current = node
+    }
+  }, [isDocked, isBlurred, liquidGlass.ref])
   useEffect(() => {
     const el = pillMeasureRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     let lastW = 0
     let timer: ReturnType<typeof setTimeout> | null = null
-    const report = () => {
+    const initialRect = el.getBoundingClientRect()
+    setPillOffset((prev) =>
+      Math.abs(prev.x - initialRect.left) < 1 && Math.abs(prev.y - initialRect.top) < 1
+        ? prev
+        : { x: initialRect.left, y: initialRect.top },
+    )
+    const reportWidth = () => {
       const w = Math.ceil(el.getBoundingClientRect().width)
       if (w > 0 && Math.abs(w - lastW) >= 16) {
         lastW = w
         ;(window as any).electronAPI?.reportPillWidth?.(w)
       }
     }
-    report()
+    reportWidth()
     const ro = new ResizeObserver(() => {
+      syncBackdropImg()
       if (timer) clearTimeout(timer)
-      timer = setTimeout(report, 100)
+      timer = setTimeout(reportWidth, 100)
     })
     ro.observe(el)
     return () => {
@@ -226,6 +278,7 @@ export const Taskbar: React.FC = () => {
     }).catch(() => {})
     const offCursorOutside = api.onCursorOutside?.(() => {
       dockMouseX.set(Infinity)
+      leaveDockHover()
     })
     return () => {
       offCursorOutside?.()
@@ -261,7 +314,7 @@ export const Taskbar: React.FC = () => {
   return (
     <div
       className={`taskbar-wrapper mode-${taskbarMode}`}
-      style={{ paddingBottom: isDocked ? 0 : isBlurred ? 6 : 12 }}
+      style={{ paddingBottom: isDocked ? 0 : isBlurred ? 6 : isGlass ? 24 : 12 }}
     >
       {isBlurred && visible && (
         <GradualBlur
@@ -283,8 +336,10 @@ export const Taskbar: React.FC = () => {
         style={{ position: 'relative', zIndex: 2 }}
         initial={false}
         animate={isDocked
-          ? (visible ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 58, scale: 1 })
-          : (visible ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 20, scale: 0.97 })
+          ? (visible ? { opacity: 1, y: 0 } : { opacity: 0, y: 58 })
+          : isGlass
+            ? (visible ? { opacity: 1 } : { opacity: 0 })
+            : (visible ? { opacity: 1, y: 0 } : { opacity: 0, y: 18 })
         }
         transition={isDocked
           ? (visible
@@ -292,10 +347,19 @@ export const Taskbar: React.FC = () => {
             : { duration: 0.18, ease: [0.4, 0, 1, 1] })
           : { duration: 0.18, ease: [0.22, 1, 0.36, 1] }
         }
-        onMouseMove={(e) => {
-          if (!isBlurred && showDockedEffect) dockMouseX.set(e.clientX)
+        onMouseEnter={() => {
+          if (!isDocked && !isBlurred && isGlass && showDockedEffect) enterDockHover()
         }}
-        onMouseLeave={() => dockMouseX.set(Infinity)}
+        onMouseMove={(e) => {
+          if (!isBlurred && showDockedEffect) {
+            dockMouseX.set(e.clientX)
+            if (isGlass && !isDocked) enterDockHover()
+          }
+        }}
+        onMouseLeave={() => {
+          dockMouseX.set(Infinity)
+          leaveDockHover()
+        }}
       >
         {isDocked && (
           <DockedWaveBackdrop
@@ -311,36 +375,23 @@ export const Taskbar: React.FC = () => {
           />
         )}
         <div
-          ref={(node) => {
-            ;(pillMeasureRef as React.MutableRefObject<HTMLDivElement | null>).current = node
-            if (!isDocked && !isBlurred) {
-              ;(liquidGlass.ref as React.MutableRefObject<HTMLDivElement | null>).current = node
-            }
-          }}
+          ref={setPillRef}
           className={`taskbar-pill${isLight ? ' theme-light' : ''}`}
           style={{
             position: 'relative',
             zIndex: 1,
             padding: isDocked ? '8px 24px' : '8px 14px',
-            background: isDocked || isBlurred ? 'transparent' : (isGlass ? liquidGlass.backgroundColor : activeSurface.bg),
+            background: isDocked || isBlurred || isGlass ? 'transparent' : activeSurface.bg,
             border: isDocked || isBlurred ? 'none' : (isGlass ? '1px solid rgba(255, 255, 255, 0.34)' : activeSurface.border),
             color: isBlurred ? '#ffffff' : activeSurface.text,
             borderRadius: isDocked || isBlurred ? 0 : taskbarRadius,
             fontFamily: activeFont.family,
-            ...(isDocked || isBlurred ? {
+            ...(isDocked || isBlurred || isGlass ? {
               backdropFilter: 'none',
               WebkitBackdropFilter: 'none',
-              boxShadow: 'none',
-            } : {}),
-            ...(!isDocked && !isBlurred && isGlass ? {
-              backdropFilter: liquidGlass.backdropFilter,
-              WebkitBackdropFilter: liquidGlass.backdropFilter,
-              boxShadow: [
-                'inset 0 1px 0 0 rgba(255, 255, 255, 0.52)',
-                'inset 0 -1px 0 0 rgba(255, 255, 255, 0.24)',
-                'inset 0 0 10px 1px rgba(255, 255, 255, 0.09)',
-                '0 10px 30px rgba(0, 0, 0, 0.35)',
-              ].join(', '),
+              boxShadow: !isDocked && !isBlurred && isGlass
+                ? '0 4px 10px rgba(0, 0, 0, 0.16)'
+                : 'none',
             } : {}),
             ...({
               '--glass-bg': isDocked || isBlurred ? 'transparent' : (isGlass ? 'rgb(0 0 0 / 0.26)' : activeSurface.bg),
@@ -350,6 +401,21 @@ export const Taskbar: React.FC = () => {
           } as React.CSSProperties}
         >
           {!isDocked && !isBlurred && <GlassSurfaceSvg data={liquidGlass.svgData} />}
+          {!isDocked && !isBlurred && isGlass && (
+            <GlassBackdropLayer
+              wallpaper={backdropWallpaper}
+              imgRef={backdropImgRef}
+              offsetX={pillOffset.x}
+              offsetY={pillOffset.y}
+              backdropFilter={liquidGlass.backdropFilter}
+              backgroundColor={liquidGlass.backgroundColor}
+              boxShadow={[
+                'inset 0 1px 0 0 rgba(255, 255, 255, 0.52)',
+                'inset 0 -1px 0 0 rgba(255, 255, 255, 0.24)',
+                'inset 0 0 10px 1px rgba(255, 255, 255, 0.09)',
+              ].join(', ')}
+            />
+          )}
         {/* App Launcher (2x2 grid icon) */}
         <DockStaticIcon
           mouseX={dockMouseX}

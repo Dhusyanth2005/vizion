@@ -54,6 +54,7 @@ html, body, #root {
   box-shadow: var(--glass-shadow);
   height: 52px;
   min-width: 80px;
+  isolation: isolate;
   -webkit-app-region: no-drag;
 }
 

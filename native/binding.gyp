@@ -29,14 +29,7 @@
         "-lruntimeobject",
         "-lWlanapi",
         "-lBthprops",
-        "-lDxva2",
-        "-ldwmapi",
-        "-liphlpapi",
-        "-lpowrprof",
-        "-lshlwapi",
-        "-lgdiplus",
-        "-lpsapi",
-        "-lwbemuuid"
+        "-lDxva2"
       ],
       "conditions": [
         ["OS=='win'", {

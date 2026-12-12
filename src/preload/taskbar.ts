@@ -21,7 +21,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ...configBridge,
 
   // Windows
-  reportPillWidth: (width: number) => ipcRenderer.send('taskbar:resize', width),
   openSettings: () => ipcRenderer.invoke('window:openSettings'),
   openRecycleBin: () => ipcRenderer.invoke('system:recycleBin'),
   getRecycleBinIcon: () => ipcRenderer.invoke('system:recycleBinIcon'),

@@ -27,7 +27,6 @@ export class WindowManager {
   private _taskbarHideTimeout: ReturnType<typeof setTimeout> | null = null
   private _taskbarVisible = false
   private _taskbarHeight = 64
-  private _taskbarPillW = 0
   private _islandAutoHideTimer: ReturnType<typeof setTimeout> | null = null
   private _stopFgWatch: (() => void) | null = null
   private _onDesktop = true
@@ -150,8 +149,8 @@ export class WindowManager {
     if (this._taskbarAutoHideTimer) clearTimeout(this._taskbarAutoHideTimer)
 
     // Tight vertical tolerance & short debounce so hide feels instant
-    const TOP_TOLERANCE = 10   // px above the bar top edge
-    const HIDE_DEBOUNCE = 200  // ms cursor must be outside before hiding
+    const TOP_TOLERANCE = 8    // px above the bar top edge
+    const HIDE_DEBOUNCE = 80   // ms cursor must be outside before hiding
     let outsideSince = 0       // timestamp when cursor first left bar zone
     let wasOverBar = false
 
@@ -165,11 +164,8 @@ export class WindowManager {
       const autohide = cfg?.autohide ?? true
       const mode = cfg?.mode ?? 'floating'
       const { x: cx, y: cy } = screen.getCursorScreenPoint()
-      const effectiveW = mode === 'blurred'
-        ? screenW
-        : (this._taskbarPillW > 0 ? this._taskbarPillW : Math.max(barW, Math.round(screenW * 0.85)))
-      const pillLeft = mode === 'blurred' ? 0 : Math.round((screenW - effectiveW) / 2) - 24
-      const pillRight = mode === 'blurred' ? screenW : pillLeft + effectiveW + 48
+      const pillLeft = Math.round((screenW - barW) / 2) - 16
+      const pillRight = pillLeft + barW + 32
       const pillTop = mode === 'floating' ? screenH - 72 : screenH - 64
 
       // Trigger open: cursor touches the last 3 px of screen bottom
@@ -356,9 +352,6 @@ export class WindowManager {
         // Only capture mouse events when cursor is actually over the notch/top trigger;
         // otherwise pass clicks through the transparent 520x276 canvas!
         win.setIgnoreMouseEvents(!(inHitbox || atTopEdge))
-        if (this._islandH <= 50 && !(inHitbox || atTopEdge) && win.isFocused()) {
-          win.blur()
-        }
 
         // Fallback if a fast cursor exit misses DOM onMouseLeave before click-through engages
         if (this._islandH > 50 && !(inHitbox || atTopEdge)) {
@@ -379,7 +372,6 @@ export class WindowManager {
           outsideSince = 0
           win.setOpacity(0)
           win.setIgnoreMouseEvents(true)
-          if (win.isFocused()) win.blur()
           win.webContents.send('island:visibility', false)
         }
       }
@@ -592,12 +584,6 @@ export class WindowManager {
       this.windows.controls.hide()
     } else {
       this.windows.controls.show()
-    }
-  }
-
-  setTaskbarPillWidth(width: number): void {
-    if (Number.isFinite(width) && width > 0) {
-      this._taskbarPillW = Math.round(width)
     }
   }
 

@@ -801,23 +801,13 @@ async function getElectronIcon(exePath: string): Promise<string> {
 
 let _addon: any = null
 function tryAddon(): any {
-  if (_addon !== null) return _addon || null
-  const appPath = electronApp.getAppPath()
-  const candidates = [
-    join(appPath.replace('app.asar', 'app.asar.unpacked'), 'native/prebuilt/viziondeck_native.node'),
-    join(appPath, 'native/prebuilt/viziondeck_native.node'),
-  ]
-  for (const p of candidates) {
-    try {
-      if (existsSync(p)) {
-        _addon = require(p)
-        console.log('[NativeBridge] C++ addon loaded:', p)
-        return _addon
-      }
-    } catch { /* try next */ }
-  }
-  _addon = false
-  return null
+  if (_addon !== null) return _addon
+  try {
+    const p = join(electronApp.getAppPath(), 'native/prebuilt/viziondeck_native.node')
+    _addon = require(p)
+    console.log('[NativeBridge] C++ addon loaded')
+  } catch { _addon = false }
+  return _addon || null
 }
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -960,81 +950,8 @@ const _win32AppsListeners = new Set<(apps: AppInfo[]) => void>()
 let _lastFgDesktop: boolean | null = null
 let _lastWin32Apps: AppInfo[] | null = null
 
-let _nativeHookActive = false
-
-function findWindowsAppIcon(exePath: string): string {
-  try {
-    const idx = exePath.toLowerCase().indexOf('\\windowsapps\\')
-    if (idx === -1) return ''
-    const rest = exePath.slice(idx + '\\windowsapps\\'.length)
-    const pkgFolder = rest.split('\\')[0]
-    if (!pkgFolder) return ''
-    const pkgDir = exePath.slice(0, idx + '\\windowsapps\\'.length) + pkgFolder
-    const { readdirSync } = require('fs') as typeof import('fs')
-    const candidates: { path: string; score: number }[] = []
-    const walk = (dir: string, depth: number) => {
-      if (depth > 3) return
-      for (const ent of readdirSync(dir, { withFileTypes: true })) {
-        const full = join(dir, ent.name)
-        if (ent.isDirectory()) {
-          walk(full, depth + 1)
-        } else if (/\.png$/i.test(ent.name) && /(Square44x44Logo|AppList|StoreLogo)/i.test(ent.name)) {
-          let score = 0
-          if (/Square44x44Logo/i.test(ent.name)) score += 100
-          if (/targetsize-256/i.test(ent.name)) score += 90
-          else if (/targetsize-96|targetsize-64|scale-400/i.test(ent.name)) score += 70
-          else if (/targetsize-48|scale-200/i.test(ent.name)) score += 50
-          if (/unplated/i.test(ent.name)) score += 20
-          if (/contrast-(black|white)/i.test(ent.name)) score -= 40
-          candidates.push({ path: full, score })
-        }
-      }
-    }
-    walk(pkgDir, 0)
-    if (candidates.length === 0) return ''
-    candidates.sort((a, b) => b.score - a.score)
-    return readFileSync(candidates[0].path).toString('base64')
-  } catch { return '' }
-}
-
-async function buildNativeAppsList(): Promise<AppInfo[]> {
-  const addon = tryAddon()
-  if (!addon?.getRunningApps) return []
-  const raw: { pid: number; hwnd: number; title: string; exe: string }[] = addon.getRunningApps() || []
-  const seen = new Set<string>()
-  const unique: typeof raw = []
-  for (const a of raw) {
-    if (!a || !a.hwnd || !a.title) continue
-    const key = (a.exe || `h${a.hwnd}`).toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    unique.push(a)
-  }
-  return Promise.all(unique.map(async (a): Promise<AppInfo> => {
-    const key = (a.exe || `h${a.hwnd}`).toLowerCase()
-    let icon = _iconCache.get(key) ?? ''
-    if (!icon) {
-      if (a.exe && a.exe.toLowerCase().includes('\\windowsapps\\')) {
-        icon = findWindowsAppIcon(a.exe)
-      }
-      if (!icon) {
-        try { icon = addon.getAppIcon?.(a.hwnd) ?? '' } catch { /* ignore */ }
-      }
-      if (!icon && a.exe) {
-        icon = await getElectronIcon(a.exe)
-      }
-      if (icon) _iconCache.set(key, icon)
-    }
-    return { pid: a.pid, hwnd: a.hwnd, title: a.title, exe: a.exe, icon }
-  }))
-}
-
 function maybeStopWin32Watcher(): void {
   if (_win32TbCount === 0 && _win32FgListeners.size === 0 && _win32AppsListeners.size === 0) {
-    if (_nativeHookActive) {
-      _nativeHookActive = false
-      try { tryAddon()?.stopWindowHook?.() } catch { }
-    }
     try { _win32Child?.kill() } catch { }
     _win32Child = null
     try { if (_win32Tmp) unlinkSync(_win32Tmp) } catch { }
@@ -1043,40 +960,6 @@ function maybeStopWin32Watcher(): void {
 }
 
 function ensureWin32Watcher(): void {
-  const addon = tryAddon()
-  if (addon?.startWindowHook) {
-    if (_nativeHookActive) return
-    _nativeHookActive = true
-    const emitFg = () => {
-      try {
-        const fg = addon.getForegroundInfo?.()
-        // If VizionDeck itself was clicked (e.g. Island volume slider or Taskbar),
-        // preserve the previous desktop/app state instead of forcing onDesktop=true.
-        if (fg && fg.pid === process.pid && _lastFgDesktop !== null) return
-        const onDesktop = Boolean(fg?.isDesktop)
-        if (onDesktop !== _lastFgDesktop) {
-          _lastFgDesktop = onDesktop
-          for (const fn of _win32FgListeners) { try { fn(onDesktop) } catch { } }
-        }
-      } catch { /* ignore */ }
-    }
-    const emitApps = () => {
-      void buildNativeAppsList().then((apps) => {
-        _lastWin32Apps = apps
-        for (const fn of _win32AppsListeners) { try { fn(apps) } catch { } }
-      }).catch(() => {})
-    }
-    emitFg()
-    emitApps()
-    addon.startWindowHook((kind: string) => {
-      if (kind === 'foreground') {
-        emitFg()
-      } else {
-        emitApps()
-      }
-    })
-    return
-  }
   if (_win32Child && !_win32Child.killed) return
   const selfPid = process.pid
   const script = `
@@ -1380,10 +1263,8 @@ while ($true) {
 let _winrtChild: ReturnType<typeof spawn> | null = null
 let _winrtTmp = ''
 const _winrtMediaListeners = new Set<(m: MediaInfo | null) => void>()
-let _nativeMediaTimer: ReturnType<typeof setInterval> | null = null
 const _winrtBtListeners = new Set<() => void>()
 const _winrtNotifListeners = new Set<(n: { id: number; app: string; title: string; body: string }) => void>()
-let _nativeNotifTimer: ReturnType<typeof setInterval> | null = null
 
 function maybeStopWinRTWatcher(): void {
   if (_winrtMediaListeners.size === 0 && _winrtBtListeners.size === 0 && _winrtNotifListeners.size === 0) {
@@ -1733,11 +1614,6 @@ export const native = {
 
   // ── Taskbar hide/show via SHAppBarMessage + ShowWindow ────────────────────
   hideWindowsTaskbar(): void {
-    const addon = tryAddon()
-    if (addon?.hideWindowsTaskbar) {
-      addon.hideWindowsTaskbar()
-      return
-    }
     // Only SW_HIDE — do NOT set auto-hide via SHAppBarMessage(lParam=1)
     // because auto-hide causes Windows to pop it back up on mouse-to-bottom-edge.
     const script = `
@@ -1775,11 +1651,6 @@ while (\$h -ne [IntPtr]::Zero) {
   },
 
   showWindowsTaskbar(): void {
-    const addon = tryAddon()
-    if (addon?.showWindowsTaskbar) {
-      addon.showWindowsTaskbar()
-      return
-    }
     const script = `
 Add-Type -AssemblyName System.Runtime.WindowsRuntime 2>$null
 Add-Type -TypeDefinition @'
@@ -1830,9 +1701,6 @@ while (\$h -ne [IntPtr]::Zero) {
 
   // ── Running windows with real icons (EnumWindows) ───────────────────────
   async getRunningApps(): Promise<AppInfo[]> {
-    if (tryAddon()?.getRunningApps) {
-      return buildNativeAppsList()
-    }
     const script = `
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
@@ -2016,11 +1884,6 @@ ConvertTo-Json -InputObject @($deduped) -Compress -Depth 2
   // ── Bring window to foreground ────────────────────────────────────────────
   // Uses SwitchToThisWindow which works for both Win32 AND UWP (e.g. Windows Settings)
   focusWindow(hwnd: number): Promise<void> {
-    const addon = tryAddon()
-    if (addon?.focusWindow) {
-      addon.focusWindow(Math.trunc(hwnd))
-      return Promise.resolve()
-    }
     const hNum = Math.trunc(hwnd)
     const script = `
 Add-Type -AssemblyName System.Runtime.WindowsRuntime 2>$null
@@ -2076,36 +1939,6 @@ if($pid -gt 0){
 
   // ── SMTC via WinRT extension methods (confirmed working in PS 5.1) ───────────
   async getCurrentMedia(): Promise<MediaInfo | null> {
-    const addon = tryAddon()
-    if (addon?.getCurrentMedia) {
-      const m = addon.getCurrentMedia()
-      if (!m || (!m.title && !m.artist && !m.isPlaying)) return null
-      let title = String(m.title ?? '')
-        .replace(/^(?:\s*(?:\(paused\)|\(playing\)|\(\d+\s*\/\s*\d+\)|[▶⏸⏹♫♪]))+\s*/i, '')
-        .replace(/\s*[-–—]\s*Feishin\s*$/i, '')
-        .trim()
-      if (!title) return null
-      let artist = String(m.artist ?? '')
-        .replace(/\s*[-–—]\s*Feishin\s*$/i, '')
-        .trim()
-      if (!artist) {
-        const match = title.match(/^(.+?)\s+[-–—]\s+(.+)$/)
-        if (match) {
-          title = match[1].trim()
-          artist = match[2].trim()
-        }
-      }
-      const album = String(m.album ?? '').trim()
-      let albumArt: string | null = m.albumArt ?? null
-      let duration = Math.max(0, Math.round(Number(m.duration ?? 0)))
-      const position = Math.max(0, Math.round(Number(m.position ?? 0)))
-      if (!albumArt) {
-        const fb = await fetchAlbumArtFallback(title, artist, album)
-        albumArt = fb.art
-        if (duration === 0 && fb.duration > 0) duration = fb.duration
-      }
-      return { title, artist, album, albumArt, isPlaying: Boolean(m.isPlaying), duration, position }
-    }
     const sep = '~~SEP~~'
     const script = `
 Add-Type -AssemblyName System.Runtime.WindowsRuntime 2>$null
@@ -2267,31 +2100,6 @@ try {
   },
 
   watchMedia(onMedia: (m: MediaInfo | null) => void): () => void {
-    const addon = tryAddon()
-    if (addon?.getCurrentMedia) {
-      _winrtMediaListeners.add(onMedia)
-      if (!_nativeMediaTimer) {
-        let lastSig = ''
-        const tick = async () => {
-          if (_winrtMediaListeners.size === 0) return
-          const m = await this.getCurrentMedia()
-          const sig = m ? `${m.title}|${m.artist}|${m.isPlaying}|${Math.floor(m.position)}` : 'NULL'
-          if (sig !== lastSig) {
-            lastSig = sig
-            for (const fn of _winrtMediaListeners) { try { fn(m) } catch { } }
-          }
-        }
-        void tick()
-        _nativeMediaTimer = setInterval(() => { void tick() }, 1500)
-      }
-      return () => {
-        _winrtMediaListeners.delete(onMedia)
-        if (_winrtMediaListeners.size === 0 && _nativeMediaTimer) {
-          clearInterval(_nativeMediaTimer)
-          _nativeMediaTimer = null
-        }
-      }
-    }
     _winrtMediaListeners.add(onMedia)
     ensureWinRTWatcher()
     return () => {
@@ -2302,13 +2110,6 @@ try {
 
   // ── Media control: try WinRT SMTC first, fall back to extended media key ───
   async controlMedia(action: 'play' | 'pause' | 'next' | 'prev'): Promise<void> {
-    const addon = tryAddon()
-    if (addon) {
-      if (action === 'play' && addon.mediaPlay) { addon.mediaPlay(); return }
-      if (action === 'pause' && addon.mediaPause) { addon.mediaPause(); return }
-      if (action === 'next' && addon.mediaNext) { addon.mediaNext(); return }
-      if (action === 'prev' && addon.mediaPrev) { addon.mediaPrev(); return }
-    }
     const vk = action === 'next' ? 0xB0 : action === 'prev' ? 0xB1 : 0xB3
     const method =
       action === 'play'  ? 'TryPlayAsync' :
@@ -2467,12 +2268,8 @@ try {
   mediaNext(): void  { void this.controlMedia('next') },
   mediaPrev(): void  { void this.controlMedia('prev') },
 
-  // ── Volume via Core Audio (native addon or persistent control worker) ─────
+  // ── Volume via persistent control worker (zero spawns) ──────────────────
   async getVolume(): Promise<number> {
-    const addon = tryAddon()
-    if (addon?.getVolume) {
-      return Math.min(100, Math.max(0, Math.round(addon.getVolume())))
-    }
     const out = await queryControlCmd('VOL', 4000)
     const n = parseInt(out, 10)
     return isNaN(n) ? 50 : Math.min(100, Math.max(0, n))
@@ -2480,20 +2277,11 @@ try {
 
   setVolume(level: number): void {
     const pct = Math.min(100, Math.max(0, Math.round(level)))
-    const addon = tryAddon()
-    if (addon?.setVolume) {
-      addon.setVolume(pct)
-      return
-    }
     sendControlCmd(`VOL:${pct}`)
   },
 
-  // ── Brightness via WMI/DXVA2 (native addon or persistent control worker) ──
+  // ── Brightness via persistent control worker (zero spawns) ────────────────
   async getBrightness(): Promise<number> {
-    const addon = tryAddon()
-    if (addon?.getBrightness) {
-      return Math.min(100, Math.max(0, Math.round(addon.getBrightness())))
-    }
     const out = await queryControlCmd('BRI', 4000)
     const n = parseInt(out, 10)
     return isNaN(n) ? 80 : Math.min(100, Math.max(0, n))
@@ -2501,11 +2289,6 @@ try {
 
   setBrightness(level: number): void {
     const pct = Math.min(100, Math.max(0, Math.round(level)))
-    const addon = tryAddon()
-    if (addon?.setBrightness) {
-      addon.setBrightness(pct)
-      return
-    }
     sendControlCmd(`BRI:${pct}`)
   },
 
@@ -2537,17 +2320,8 @@ try {
     child.on('error', () => {})
   },
 
-  // ── Battery via Win32 GetSystemPowerStatus (native addon or control worker)
+  // ── Battery via persistent control worker (zero spawns) ───────────────────
   async getBattery(): Promise<BatteryInfo> {
-    const addon = tryAddon()
-    if (addon?.getBattery) {
-      const b = addon.getBattery()
-      return {
-        percentage: Math.min(100, Math.max(0, Math.round(Number(b?.percentage ?? 100)))),
-        isCharging: Boolean(b?.isCharging),
-        timeRemaining: Number(b?.timeRemaining ?? -1)
-      }
-    }
     const out = await queryControlCmd('BAT', 4000)
     const [p, c] = out.split('|')
     return {
@@ -2557,19 +2331,8 @@ try {
     }
   },
 
-  // ── Wi-Fi + Ethernet via WlanApi + IPHlpApi (native addon or control worker)
+  // ── Wi-Fi + Ethernet via persistent control worker (zero spawns) ──────────
   async getWifiStatus(): Promise<WifiInfo> {
-    const addon = tryAddon()
-    if (addon?.getWifiStatus) {
-      const w = addon.getWifiStatus()
-      return {
-        connected: Boolean(w?.connected),
-        ethernetConnected: Boolean(w?.ethernetConnected),
-        ssid: String(w?.ssid ?? ''),
-        signalStrength: Number(w?.signalStrength ?? 0),
-        enabled: Boolean(w?.enabled)
-      }
-    }
     const out = await queryControlCmd('WIFI', 5000)
     const [ssid, conn, en, eth] = out.split('|')
     return {
@@ -2581,24 +2344,11 @@ try {
     }
   },
   setWifiEnabled(enabled: boolean): void {
-    const addon = tryAddon()
-    if (addon?.setWifiEnabled) {
-      addon.setWifiEnabled(enabled)
-      return
-    }
     sendControlCmd(enabled ? 'WIFI:1' : 'WIFI:0')
   },
 
-  // ── Bluetooth via Win32 BluetoothAPIs / WinRT Radio ─────────────────────
+  // ── Bluetooth via WinRT Radio ─────────────────────────────────────────────
   async getBluetoothStatus(): Promise<BtInfo> {
-    const addon = tryAddon()
-    if (addon?.getBluetoothStatus) {
-      const b = addon.getBluetoothStatus()
-      return {
-        enabled: Boolean(b?.enabled),
-        devices: Array.isArray(b?.devices) ? b.devices : []
-      }
-    }
     const out = await runPS(`
 Add-Type -AssemblyName System.Runtime.WindowsRuntime 2>$null
 [Windows.Devices.Radios.Radio, Windows.Devices.Radios, ContentType=WindowsRuntime] | Out-Null
@@ -2625,10 +2375,6 @@ Write-Output $enabled
 
   // ── Night Light via Windows CloudStore registry ───────────────────────────
   async getNightLight(): Promise<boolean> {
-    const addon = tryAddon()
-    if (addon?.getNightLight) {
-      return Boolean(addon.getNightLight())
-    }
     const out = await runPS(`
 try {
     $p = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\CloudStore\\Store\\DefaultAccount\\Current\\default$windows.data.bluelightreduction.bluelightreductionstate\\windows.data.bluelightreduction.bluelightreductionstate'
@@ -2644,11 +2390,6 @@ Write-Output 'False'
     return out.trim() === 'True'
   },
   setNightLight(enabled: boolean): void {
-    const addon = tryAddon()
-    if (addon?.setNightLight) {
-      addon.setNightLight(enabled)
-      return
-    }
     sendControlCmd(enabled ? 'NL:1' : 'NL:0')
   },
 
@@ -2794,26 +2535,6 @@ ${CORE_AUDIO_VOL_CS}
 
   // ── Pause playing music when Bluetooth radio or default audio device changes
   watchBluetoothTransition(onPaused: () => void): () => void {
-    const addon = tryAddon()
-    if (addon?.startAudioEndpointWatcher) {
-      let lastId = addon.getDefaultAudioDeviceId?.() ?? ''
-      _winrtBtListeners.add(onPaused)
-      if (_winrtBtListeners.size === 1) {
-        addon.startAudioEndpointWatcher((newId: string) => {
-          if (lastId && newId !== lastId) {
-            try { addon.mediaPause?.() } catch { }
-            for (const fn of _winrtBtListeners) { try { fn() } catch { } }
-          }
-          lastId = newId
-        })
-      }
-      return () => {
-        _winrtBtListeners.delete(onPaused)
-        if (_winrtBtListeners.size === 0) {
-          try { addon.stopAudioEndpointWatcher?.() } catch { }
-        }
-      }
-    }
     _winrtBtListeners.add(onPaused)
     ensureWinRTWatcher()
     return () => {
@@ -3191,41 +2912,6 @@ ConvertTo-Json -InputObject @($list) -Compress -Depth 2
    * and emits new notifications as they arrive.
    */
   watchNotifications(onNotif: (n: { id: number; app: string; title: string; body: string }) => void): () => void {
-    const addon = tryAddon()
-    if (addon?.getNotifications) {
-      _winrtNotifListeners.add(onNotif)
-      if (!_nativeNotifTimer) {
-        const seenIds = new Set<number>()
-        let seeded = false
-        const poll = () => {
-          if (_winrtNotifListeners.size === 0) return
-          try {
-            const list: { id: number; app: string; title: string; body: string }[] = addon.getNotifications() || []
-            if (!seeded) {
-              for (const n of list) seenIds.add(n.id)
-              seeded = true
-              return
-            }
-            for (const n of list) {
-              if (!seenIds.has(n.id)) {
-                seenIds.add(n.id)
-                if (seenIds.size > 400) seenIds.clear()
-                for (const fn of _winrtNotifListeners) { try { fn(n) } catch { } }
-              }
-            }
-          } catch { /* ignore */ }
-        }
-        poll()
-        _nativeNotifTimer = setInterval(poll, 1500)
-      }
-      return () => {
-        _winrtNotifListeners.delete(onNotif)
-        if (_winrtNotifListeners.size === 0 && _nativeNotifTimer) {
-          clearInterval(_nativeNotifTimer)
-          _nativeNotifTimer = null
-        }
-      }
-    }
     _winrtNotifListeners.add(onNotif)
     ensureWinRTWatcher()
     return () => {

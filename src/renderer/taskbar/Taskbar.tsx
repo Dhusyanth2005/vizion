@@ -56,20 +56,6 @@ export const Taskbar: React.FC = () => {
     blueOffset: isHighGlass ? 10 : Number((10 * glassFactor).toFixed(1)),
     bezelWidth: isHighGlass ? 28 : Math.max(10, Math.round(28 * (0.4 + 0.6 * glassFactor))),
   })
-
-  // Keep main-process auto-hide hitbox synced with actual rendered pill width
-  useEffect(() => {
-    const el = liquidGlass.ref.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const report = () => {
-      const w = Math.ceil(el.getBoundingClientRect().width)
-      if (w > 0) (window as any).electronAPI?.reportPillWidth?.(w)
-    }
-    report()
-    const ro = new ResizeObserver(report)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [liquidGlass.ref, isDocked, isBlurred])
   const [runningApps, setRunningApps] = useState<AppInfo[]>([])
   const [pinnedExes, setPinnedExes] = useState<string[]>([])
   const [pinnedMeta, setPinnedMeta] = useState<Record<string, PinnedMeta>>({})

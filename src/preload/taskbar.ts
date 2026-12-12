@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   ...configBridge,
 
   // Windows
+  reportPillWidth: (width: number) => ipcRenderer.send('taskbar:resize', width),
   openSettings: () => ipcRenderer.invoke('window:openSettings'),
   openRecycleBin: () => ipcRenderer.invoke('system:recycleBin'),
   getRecycleBinIcon: () => ipcRenderer.invoke('system:recycleBinIcon'),
@@ -39,9 +40,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onVisibilityChange: (cb: (visible: boolean) => void) => {
     ipcRenderer.on('taskbar:visibility', (_e, visible) => cb(visible))
   },
+  getVisibility: () => ipcRenderer.invoke('taskbar:getVisibility'),
   onCursorOutside: (cb: () => void) => {
     const fn = () => cb()
     ipcRenderer.on('taskbar:cursor-outside', fn)
     return () => ipcRenderer.removeListener('taskbar:cursor-outside', fn)
+  },
+  getBackdropWallpaper: () => ipcRenderer.invoke('backdrop:get'),
+  onBackdropWallpaper: (cb: (data: any) => void) => {
+    const fn = (_e: any, data: any) => cb(data)
+    ipcRenderer.on('backdrop:wallpaper', fn)
+    return () => ipcRenderer.removeListener('backdrop:wallpaper', fn)
   }
 })

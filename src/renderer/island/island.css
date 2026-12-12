@@ -29,6 +29,7 @@ html, body, #root {
   font-family: -apple-system, 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   box-shadow: none;
   overflow: hidden;
+  isolation: isolate;
   transform-origin: top center;
   will-change: width, height, border-radius;
 }

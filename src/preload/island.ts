@@ -91,5 +91,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     const fn = (_e: any, v: boolean) => cb(v)
     ipcRenderer.on('island:visibility', fn)
     return () => ipcRenderer.removeListener('island:visibility', fn)
+  },
+  getBackdropWallpaper: () => ipcRenderer.invoke('backdrop:get'),
+  onBackdropWallpaper: (cb: (data: any) => void) => {
+    const fn = (_e: any, data: any) => cb(data)
+    ipcRenderer.on('backdrop:wallpaper', fn)
+    return () => ipcRenderer.removeListener('backdrop:wallpaper', fn)
   }
 })

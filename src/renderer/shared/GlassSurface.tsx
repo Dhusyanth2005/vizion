@@ -17,11 +17,11 @@ export const SHAPE_RADIUS: Record<GlassShape, number> = {
 
 export const GLASS_DEFAULTS = {
   shape: 'pill' as GlassShape,
-  scale: 80,
-  aberration: 10,
-  bevelDepth: 28,
-  frost: 2,
-  tint: 0.07,
+  scale: 32,
+  aberration: 3,
+  bevelDepth: 22,
+  frost: 0.35,
+  tint: 0.04,
 }
 
 function cn(...inputs: Array<string | false | null | undefined>) {
@@ -73,12 +73,123 @@ export type GlassSurfaceOptions = {
   edgeInsetX?: number
   bezelWidth?: number
   animating?: boolean
+  tintColor?: string
+  bottomBoost?: number
 }
 
 export type GlassSurfaceSvgData = {
   filterId: string
   filterSvg: string
 }
+
+export type BackdropWallpaperData = {
+  dataUrl: string
+  screenW: number
+  screenH: number
+  winX: number
+  winY: number
+}
+
+export function useBackdropWallpaper(enabled = true): BackdropWallpaperData | null {
+  const [wallpaper, setWallpaper] = useState<BackdropWallpaperData | null>(null)
+
+  useEffect(() => {
+    if (!enabled) return
+    const api = (window as any).electronAPI
+    let cancelled = false
+
+    api?.getBackdropWallpaper?.()?.then((data: BackdropWallpaperData | null) => {
+      if (!cancelled && data?.dataUrl) setWallpaper(data)
+    }).catch(() => {})
+
+    const unsub = api?.onBackdropWallpaper?.((data: BackdropWallpaperData | null) => {
+      if (!cancelled) setWallpaper(data?.dataUrl ? data : null)
+    })
+
+    return () => {
+      cancelled = true
+      if (typeof unsub === 'function') unsub()
+    }
+  }, [enabled])
+
+  return wallpaper
+}
+
+export const GlassBackdropLayer: React.FC<{
+  wallpaper: BackdropWallpaperData | null
+  offsetX?: number
+  offsetY?: number
+  backdropFilter?: string
+  backgroundColor?: string
+  boxShadow?: string
+}> = ({ wallpaper, offsetX, offsetY, backdropFilter, backgroundColor, boxShadow }) => (
+  <>
+    {wallpaper?.dataUrl && (
+      offsetX !== undefined && offsetY !== undefined ? (
+        <div
+          data-glass-layer="true"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            borderRadius: 'inherit',
+            overflow: 'hidden',
+            pointerEvents: 'none',
+            zIndex: -2,
+          }}
+        >
+          <img
+            src={wallpaper.dataUrl}
+            alt=""
+            draggable={false}
+            style={{
+              position: 'absolute',
+              left: -(wallpaper.winX + offsetX),
+              top: -(wallpaper.winY + offsetY),
+              width: wallpaper.screenW,
+              height: wallpaper.screenH,
+              maxWidth: 'none',
+              pointerEvents: 'none',
+              userSelect: 'none',
+            }}
+          />
+        </div>
+      ) : (
+        <div
+          data-glass-layer="true"
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            inset: 0,
+            borderRadius: 'inherit',
+            pointerEvents: 'none',
+            zIndex: -2,
+            backgroundImage: `url("${wallpaper.dataUrl}")`,
+            backgroundAttachment: 'fixed',
+            backgroundPosition: `${-wallpaper.winX}px ${-wallpaper.winY}px`,
+            backgroundSize: `${wallpaper.screenW}px ${wallpaper.screenH}px`,
+            backgroundRepeat: 'no-repeat',
+          }}
+        />
+      )
+    )}
+    <div
+      data-glass-layer="true"
+      aria-hidden="true"
+      style={{
+        position: 'absolute',
+        inset: 0,
+        borderRadius: 'inherit',
+        pointerEvents: 'none',
+        zIndex: -1,
+        backdropFilter,
+        WebkitBackdropFilter: backdropFilter,
+        background: backgroundColor,
+        boxShadow,
+      }}
+    />
+  </>
+)
 
 /**
  * Liquid glass surface. A Snell's-law displacement map bends whatever sits
@@ -107,7 +218,9 @@ export default function GlassSurface({
   const rootRef = useRef<HTMLDivElement>(null)
   const blobRef = useRef<string | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
-  const [filter, setFilter] = useState<{ id: string; svg: string } | null>(null)
+  const [filter, setFilter] = useState<{ id: string; svg: string; w: number; h: number } | null>(null)
+  const filterIdRef = useRef<string | null>(null)
+  filterIdRef.current = filter?.id ?? null
   const [mode, setMode] = useState<'pending' | 'simple' | 'opaque'>('pending')
 
   useEffect(() => {
@@ -150,11 +263,7 @@ export default function GlassSurface({
         img.onload = img.onerror = () => resolve()
         img.src = mapUrl
       })
-      if (cancelled) {
-        URL.revokeObjectURL(mapUrl)
-        return
-      }
-      if (blobRef.current) URL.revokeObjectURL(blobRef.current)
+      if (cancelled) return
       blobRef.current = mapUrl
 
       // Fresh id each rebuild: browsers cache filter output by id.
@@ -181,7 +290,7 @@ export default function GlassSurface({
 
   useEffect(
     () => () => {
-      if (blobRef.current) URL.revokeObjectURL(blobRef.current)
+      blobRef.current = null
     },
     [],
   )
@@ -267,18 +376,28 @@ export function useGlassSurface({
   edgeInsetX = 0,
   bezelWidth = GLASS_DEFAULTS.bevelDepth,
   animating = false,
+  tintColor = '255 255 255',
+  bottomBoost = 1,
 }: GlassSurfaceOptions) {
   const reactId = useId().replace(/:/g, '')
   const ref = useRef<HTMLDivElement>(null)
   const blobRef = useRef<string | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
-  const [filter, setFilter] = useState<{ id: string; svg: string } | null>(null)
+  const [filter, setFilter] = useState<{ id: string; svg: string; w: number; h: number } | null>(null)
+  const filterIdRef = useRef<string | null>(null)
+  filterIdRef.current = filter?.id ?? null
   const [mode, setMode] = useState<'pending' | 'simple' | 'opaque'>('pending')
 
   useEffect(() => {
     if (prefersReducedTransparency()) setMode('opaque')
     else if (isSafariLike() || !supportsUrlBackdropFilter()) setMode('simple')
   }, [])
+
+  useEffect(() => {
+    if (animating) {
+      setFilter(null)
+    }
+  }, [animating])
 
   useEffect(() => {
     if (!enabled || animating || mode !== 'pending') return
@@ -297,8 +416,10 @@ export function useGlassSurface({
       if (timer !== null) window.clearTimeout(timer)
       timer = window.setTimeout(() => {
         timer = null
-        setSize((prev) => (prev.w === nw && prev.h === nh ? prev : { w: nw, h: nh }))
-      }, 60)
+        setSize((prev) =>
+          Math.abs(prev.w - nw) < 6 && Math.abs(prev.h - nh) < 4 ? prev : { w: nw, h: nh },
+        )
+      }, 120)
     }
 
     const rect = el.getBoundingClientRect()
@@ -307,7 +428,16 @@ export function useGlassSurface({
     const ro = new ResizeObserver(([entry]) => {
       if (!entry) return
       const box = entry.borderBoxSize?.[0]
-      update(box?.inlineSize ?? entry.contentRect.width, box?.blockSize ?? entry.contentRect.height)
+      const rw = box?.inlineSize ?? entry.contentRect.width
+      const rh = box?.blockSize ?? entry.contentRect.height
+      if (filterIdRef.current && rw > 1 && rh > 1) {
+        const feImg = document.getElementById(`${filterIdRef.current}-img`)
+        if (feImg) {
+          feImg.setAttribute('width', String(Math.round(rw)))
+          feImg.setAttribute('height', String(Math.round(rh)))
+        }
+      }
+      update(rw, rh)
     })
     ro.observe(el)
     return () => {
@@ -334,23 +464,22 @@ export function useGlassSurface({
         bevelDepth: Math.min(bezelWidth, Math.min(innerW, size.h) / 2),
         edgeInsetX,
         clipPath2d,
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        bottomBoost,
+        dpr: 1,
       })
       await new Promise<void>((resolve) => {
         const img = new Image()
         img.onload = img.onerror = () => resolve()
         img.src = mapUrl
       })
-      if (cancelled) {
-        URL.revokeObjectURL(mapUrl)
-        return
-      }
-      if (blobRef.current) URL.revokeObjectURL(blobRef.current)
+      if (cancelled) return
       blobRef.current = mapUrl
 
       const id = `lg-${reactId}-${size.w}x${size.h}-${Date.now().toString(36)}`
       setFilter({
         id,
+        w: size.w,
+        h: size.h,
         svg: buildFilterSvg({
           id,
           mapUrl,
@@ -361,17 +490,17 @@ export function useGlassSurface({
           frost,
         }),
       })
-    }, 60)
+    }, 16)
 
     return () => {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [refractive, size.w, size.h, borderRadius, bezelWidth, edgeInsetX, clipPath2d, scale, aberration, frost, reactId])
+  }, [refractive, size.w, size.h, borderRadius, bezelWidth, edgeInsetX, clipPath2d, bottomBoost, scale, aberration, frost, reactId])
 
   useEffect(
     () => () => {
-      if (blobRef.current) URL.revokeObjectURL(blobRef.current)
+      blobRef.current = null
     },
     [],
   )
@@ -386,17 +515,26 @@ export function useGlassSurface({
     }
   }
 
+  const liveRect = ref.current?.getBoundingClientRect()
+  const liveW = liveRect ? Math.round(liveRect.width) : size.w
+  const liveH = liveRect ? Math.round(liveRect.height) : size.h
+  const filterMatchesSize = Boolean(
+    filter &&
+      Math.abs(filter.w - liveW) < 60 &&
+      Math.abs(filter.h - liveH) < 12,
+  )
+
   const backdropFilter =
     mode === 'opaque'
       ? 'none'
       : mode === 'simple' || !refraction
         ? 'blur(20px) saturate(1.4)'
-        : refractive && filter
-          ? `url(#${filter.id}) blur(0.5px) saturate(${Math.max(1.4, saturation)}) brightness(1.02)`
-          : 'blur(10px) saturate(1.6) brightness(1.04)'
+        : refractive && filter && filterMatchesSize
+          ? `url(#${filter.id}) saturate(${Math.max(1.35, saturation)}) brightness(1.03)`
+          : 'blur(0.3px) saturate(1.35) brightness(1.03)'
 
   const backgroundColor =
-    mode === 'pending' ? `rgb(255 255 255 / ${backgroundOpacity})` : undefined
+    mode === 'pending' ? `rgb(${tintColor} / ${backgroundOpacity})` : undefined
 
   const boxShadow = [
     'inset 0 1px 0 0 rgba(255, 255, 255, 0.28)',
@@ -466,6 +604,7 @@ type DisplacementOptions = {
   gain?: number
   light?: { x: number; y: number }
   dpr?: number
+  bottomBoost?: number
 }
 
 /** Signed distance to a rounded box centred at the origin. <0 inside. */
@@ -507,7 +646,8 @@ function samplePhi(phi: Float32Array, depth: number) {
 
 function computeDisplacementData(opts: DisplacementOptions) {
   const dpr = opts.dpr ?? 1
-  const gain = opts.gain ?? 1.35
+  const gain = opts.gain ?? 1.25
+  const bottomBoost = opts.bottomBoost ?? 1
   const light = opts.light ?? { x: -0.55, y: -0.85 }
   const lightLen = Math.hypot(light.x, light.y) || 1
   const lx = light.x / lightLen
@@ -553,8 +693,11 @@ function computeDisplacementData(opts: DisplacementOptions) {
       const dPhiX = (field[y * W + x1] - field[y * W + x0]) / (x1 - x0 || 1)
       const dPhiY = (field[y1 * W + x] - field[y0 * W + x]) / (y1 - y0 || 1)
 
-      const dx = Math.max(-1, Math.min(1, dPhiX * gain))
-      const dy = Math.max(-1, Math.min(1, dPhiY * gain))
+      const bottomFactor = bottomBoost > 1 && py > 0
+        ? 1 + (bottomBoost - 1) * Math.min(1, py / Math.max(1, halfH))
+        : 1
+      const dx = Math.max(-1, Math.min(1, dPhiX * gain * bottomFactor))
+      const dy = Math.max(-1, Math.min(1, dPhiY * gain * bottomFactor))
 
       let specular = 0
       if (d >= -bevel) {
@@ -580,8 +723,19 @@ function computeDisplacementData(opts: DisplacementOptions) {
   return { data, width: W, height: H }
 }
 
+/** Bounded LRU cache for displacement PNG blob URLs keyed by rounded geometry. */
+const _sdfBlobCache = new Map<string, string>()
+const MAX_SDF_CACHE = 32
+
 /** PNG blob URL for feImage (WebKit rejects data: URIs inside feImage). */
 async function generateDisplacementBlobUrl(opts: DisplacementOptions) {
+  const key = `${Math.round(opts.width)}x${Math.round(opts.height)}r${Math.round(opts.radius)}b${Math.round(opts.bevelDepth)}x${Math.round(opts.edgeInsetX ?? 0)}bb${opts.bottomBoost ?? 1}d${opts.dpr ?? 1}${opts.clipPath2d ? `:${opts.clipPath2d.length}` : ''}`
+  const cached = _sdfBlobCache.get(key)
+  if (cached) {
+    _sdfBlobCache.delete(key)
+    _sdfBlobCache.set(key, cached)
+    return cached
+  }
   const { data, width, height } = computeDisplacementData(opts)
   const canvas = document.createElement('canvas')
   canvas.width = width
@@ -602,7 +756,17 @@ async function generateDisplacementBlobUrl(opts: DisplacementOptions) {
     canvas.toBlob(resolve, 'image/png'),
   )
   if (!blob) throw new Error('Failed to encode displacement map')
-  return URL.createObjectURL(blob)
+  const url = URL.createObjectURL(blob)
+  if (_sdfBlobCache.size >= MAX_SDF_CACHE) {
+    const oldest = _sdfBlobCache.keys().next().value
+    if (oldest) {
+      const oldUrl = _sdfBlobCache.get(oldest)
+      _sdfBlobCache.delete(oldest)
+      if (oldUrl) URL.revokeObjectURL(oldUrl)
+    }
+  }
+  _sdfBlobCache.set(key, url)
+  return url
 }
 
 /* ---------------------------------------------------------------------------
@@ -625,7 +789,7 @@ function buildFilterSvg({ id, mapUrl, width, height, scale, aberration, frost }:
   const py = (pad / Math.max(1, height)) * 100
   const region = `x="-${px.toFixed(3)}%" y="-${py.toFixed(3)}%" width="${(100 + 2 * px).toFixed(3)}%" height="${(100 + 2 * py).toFixed(3)}%"`
 
-  const map = `<feImage href="${mapUrl}" xlink:href="${mapUrl}" x="0" y="0" width="${width}" height="${height}" result="map" preserveAspectRatio="none"/>`
+  const map = `<feImage id="${id}-img" href="${mapUrl}" xlink:href="${mapUrl}" x="0" y="0" width="${width}" height="${height}" result="map" preserveAspectRatio="none"/>`
   const displace = (s: number, result: string) =>
     `<feDisplacementMap in="SourceGraphic" in2="map" scale="${s}" xChannelSelector="R" yChannelSelector="G" result="${result}"/>`
 
@@ -644,6 +808,6 @@ function buildFilterSvg({ id, mapUrl, width, height, scale, aberration, frost }:
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="0" height="0" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><filter id="${id}" color-interpolation-filters="sRGB" ${region}>
   ${map}
   ${body}
-  <feGaussianBlur in="rgb" stdDeviation="${frost}"/>
+  <feGaussianBlur in="rgb" stdDeviation="${frost}" edgeMode="duplicate"/>
 </filter></svg>`
 }

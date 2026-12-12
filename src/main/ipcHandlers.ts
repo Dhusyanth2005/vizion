@@ -4,6 +4,7 @@ import { spawn } from 'child_process'
 import { readFileSync } from 'fs'
 import os from 'os'
 import { native } from './nativeBridge'
+import { getBackdropForWindow } from './backdrop'
 import type { WindowManager } from './windowManager'
 import type { ConfigManager } from './configManager'
 import { getUpdateStatus, checkForUpdates, downloadUpdate, installUpdate } from './updater'
@@ -16,6 +17,11 @@ let mediaEpoch = 0
 export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void {
 
   // ─── Media ─────────────────────────────────────────────────────────────────
+  ipcMain.handle('taskbar:getVisibility', () => wm.getTaskbarVisible())
+  ipcMain.handle('backdrop:get', (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender)
+    return win ? getBackdropForWindow(win) : null
+  })
   ipcMain.handle('media:current', () => native.getCurrentMedia())
   ipcMain.handle('media:control', async (_e, action: string) => {
     if (action === 'play' || action === 'pause' || action === 'next' || action === 'prev') {
@@ -67,6 +73,7 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
   ipcMain.handle('brightness:set', (_e, level: number) => native.setBrightness(level))
 
   // ─── Taskbar apps ──────────────────────────────────────────────────────────
+  ipcMain.on('taskbar:resize', (_e, width: number) => wm.setTaskbarPillWidth(width))
   ipcMain.handle('taskbar:apps',   () => native.getRunningApps())          // async ✓
   ipcMain.handle('taskbar:launch', async (_e, hwnd: number) => {
     const taskbarWin = wm.get('taskbar')
@@ -76,6 +83,7 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
     }
     // Focus the target window (PS is a child of Electron → has foreground privilege)
     await native.focusWindow(hwnd)
+    wm.invalidateIslandBackdrop()
     // Restore alwaysOnTop after target has had time to come to front
     setTimeout(() => {
       if (taskbarWin && !taskbarWin.isDestroyed()) {

@@ -6,7 +6,7 @@ import '@fontsource/inter/700.css'
 import { motion, AnimatePresence, type MotionStyle } from 'framer-motion'
 import { useAppConfig } from '../shared/useConfig'
 import { FONT_OPTIONS, SURFACE_OPTIONS, type ProgressStyleId } from '../../shared/configSchema'
-import { useGlassSurface, GlassSurfaceSvg } from '../shared/GlassSurface'
+import { useGlassSurface, GlassSurfaceSvg, useBackdropWallpaper, GlassBackdropLayer } from '../shared/GlassSurface'
 import {
   Music, Globe, Bell, BellOff, Folder, Clipboard, LayoutGrid,
   SlidersHorizontal, Headphones, Settings, Palette,
@@ -255,7 +255,7 @@ export const Island: React.FC = () => {
     glassAnimTimerRef.current = window.setTimeout(() => {
       glassAnimTimerRef.current = null
       setGlassAnimating(false)
-    }, targetH > 80 ? 360 : 250)
+    }, targetH > 80 ? 280 : 200)
   }, [isGlass, targetW, targetH])
   useEffect(() => () => {
     if (glassAnimTimerRef.current !== null) window.clearTimeout(glassAnimTimerRef.current)
@@ -263,6 +263,9 @@ export const Island: React.FC = () => {
   const glassLevel    = Math.max(0, Math.min(100, config.appearance.glassLevel ?? 100))
   const isHighGlass   = glassLevel >= 75
   const glassFactor   = glassLevel / 100
+  const notchBezel    = expanded ? 28 : 11
+  const notchScale    = expanded ? 76 : 70
+  const backdropWallpaper = useBackdropWallpaper(isGlass)
   const liquidGlass   = useGlassSurface({
     enabled: isGlass,
     borderRadius: currentRadius,
@@ -270,14 +273,15 @@ export const Island: React.FC = () => {
     edgeInsetX: notchEar,
     animating: glassAnimating,
     refraction: glassLevel >= 20,
-    backgroundOpacity: isHighGlass ? 0.07 : 0.07 + (1 - glassFactor) * 0.15,
-    displace: isHighGlass ? 2 : Math.max(0.5, Number((2 * glassFactor).toFixed(1))),
-    saturation: isHighGlass ? 1.85 : 1.25 + 0.6 * glassFactor,
-    distortionScale: isHighGlass ? 80 : Math.round(80 * glassFactor),
+    tintColor: '255 255 255',
+    backgroundOpacity: isHighGlass ? 0.03 : 0.03 + (1 - glassFactor) * 0.1,
+    displace: isHighGlass ? 0.35 : Math.max(0.2, Number((0.35 * glassFactor).toFixed(2))),
+    saturation: isHighGlass ? 1.45 : 1.15 + 0.3 * glassFactor,
+    distortionScale: isHighGlass ? notchScale : Math.round(notchScale * glassFactor),
     redOffset: 0,
     greenOffset: 0,
-    blueOffset: isHighGlass ? 10 : Number((10 * glassFactor).toFixed(1)),
-    bezelWidth: isHighGlass ? 28 : Math.max(10, Math.round(28 * (0.4 + 0.6 * glassFactor))),
+    blueOffset: isHighGlass ? 9 : Number((9 * glassFactor).toFixed(1)),
+    bezelWidth: isHighGlass ? notchBezel : Math.max(6, Math.round(notchBezel * (0.4 + 0.6 * glassFactor))),
   })
   const autoExtracted = media?.albumArt ? artColor : (isLight ? '#111115' : '#ffffff')
   const accent        = config.appearance.autoAccent ? autoExtracted : config.appearance.accentColor
@@ -874,11 +878,8 @@ export const Island: React.FC = () => {
           }
         }}
         onAnimationComplete={() => {
-          if (glassAnimTimerRef.current !== null) {
-            window.clearTimeout(glassAnimTimerRef.current)
-            glassAnimTimerRef.current = null
-          }
-          setGlassAnimating(false)
+          // Let the fixed duration timer handle clearing glassAnimating so
+          // individual property completions don't re-enable refraction mid-spring.
         }}
         transition={expanded
           ? { type: 'spring', stiffness: 420, damping: 30, mass: 0.75 }
@@ -890,7 +891,7 @@ export const Island: React.FC = () => {
           '--notch-ear': `${notchEar}px`,
           paddingLeft: notchEar,
           paddingRight: notchEar,
-          background: isGlass ? liquidGlass.backgroundColor : activeSurface.bg,
+          background: isGlass ? 'transparent' : activeSurface.bg,
           border: isNotchMode ? 'none' : (isGlass ? '1px solid rgba(255, 255, 255, 0.34)' : activeSurface.border),
           color: activeSurface.text,
           fontFamily: activeFont.family,
@@ -898,20 +899,29 @@ export const Island: React.FC = () => {
             clipPath: buildNotchClip(targetW, targetH, notchEar, currentRadius),
           } : {}),
           ...(isGlass ? {
-            backdropFilter: liquidGlass.backdropFilter,
-            WebkitBackdropFilter: liquidGlass.backdropFilter,
+            backdropFilter: 'none',
+            WebkitBackdropFilter: 'none',
             boxShadow: isNotchMode
+              ? 'none'
+              : '0 10px 30px rgba(0, 0, 0, 0.35)',
+          } : {}),
+        } as MotionStyle}
+      >
+        <GlassSurfaceSvg data={liquidGlass.svgData} />
+        {isGlass && (
+          <GlassBackdropLayer
+            wallpaper={backdropWallpaper}
+            backdropFilter={liquidGlass.backdropFilter}
+            backgroundColor={liquidGlass.backgroundColor}
+            boxShadow={isNotchMode
               ? 'none'
               : [
                   'inset 0 1px 0 0 rgba(255, 255, 255, 0.52)',
                   'inset 0 -1px 0 0 rgba(255, 255, 255, 0.24)',
                   'inset 0 0 10px 1px rgba(255, 255, 255, 0.09)',
-                  '0 10px 30px rgba(0, 0, 0, 0.35)',
-                ].join(', '),
-          } : {}),
-        } as MotionStyle}
-      >
-        <GlassSurfaceSvg data={liquidGlass.svgData} />
+                ].join(', ')}
+          />
+        )}
         {isNotchMode && (
           <svg
             aria-hidden="true"

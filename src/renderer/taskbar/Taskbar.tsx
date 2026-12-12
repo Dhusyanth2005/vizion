@@ -47,15 +47,43 @@ export const Taskbar: React.FC = () => {
     enabled: !isDocked && !isBlurred && isGlass,
     borderRadius: taskbarRadius,
     refraction: glassLevel >= 20,
-    backgroundOpacity: isHighGlass ? 0.07 : 0.07 + (1 - glassFactor) * 0.15,
-    displace: isHighGlass ? 2 : Math.max(0.5, Number((2 * glassFactor).toFixed(1))),
+    tintColor: '255 255 255',
+    backgroundOpacity: isHighGlass ? 0.08 : 0.08 + (1 - glassFactor) * 0.14,
+    displace: isHighGlass ? 8 : Math.max(1.5, Number((8 * glassFactor).toFixed(1))),
     saturation: isHighGlass ? 1.85 : 1.25 + 0.6 * glassFactor,
-    distortionScale: isHighGlass ? 80 : Math.round(80 * glassFactor),
+    distortionScale: isHighGlass ? 68 : Math.round(68 * glassFactor),
     redOffset: 0,
     greenOffset: 0,
-    blueOffset: isHighGlass ? 10 : Number((10 * glassFactor).toFixed(1)),
+    blueOffset: isHighGlass ? 8 : Number((8 * glassFactor).toFixed(1)),
     bezelWidth: isHighGlass ? 28 : Math.max(10, Math.round(28 * (0.4 + 0.6 * glassFactor))),
   })
+
+  // Keep main-process auto-hide hitbox synced with actual rendered pill width
+  const pillMeasureRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = pillMeasureRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    let lastW = 0
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const report = () => {
+      const w = Math.ceil(el.getBoundingClientRect().width)
+      if (w > 0 && Math.abs(w - lastW) >= 16) {
+        lastW = w
+        ;(window as any).electronAPI?.reportPillWidth?.(w)
+      }
+    }
+    report()
+    const ro = new ResizeObserver(() => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(report, 100)
+    })
+    ro.observe(el)
+    return () => {
+      if (timer) clearTimeout(timer)
+      ro.disconnect()
+    }
+  }, [isDocked, isBlurred])
+
   const [runningApps, setRunningApps] = useState<AppInfo[]>([])
   const [pinnedExes, setPinnedExes] = useState<string[]>([])
   const [pinnedMeta, setPinnedMeta] = useState<Record<string, PinnedMeta>>({})
@@ -193,6 +221,9 @@ export const Taskbar: React.FC = () => {
       setVisible(v)
       if (!v) dockMouseX.set(Infinity)
     })
+    api.getVisibility?.().then((v: boolean) => {
+      if (v) setVisible(true)
+    }).catch(() => {})
     const offCursorOutside = api.onCursorOutside?.(() => {
       dockMouseX.set(Infinity)
     })
@@ -280,7 +311,12 @@ export const Taskbar: React.FC = () => {
           />
         )}
         <div
-          ref={isDocked || isBlurred ? undefined : liquidGlass.ref}
+          ref={(node) => {
+            ;(pillMeasureRef as React.MutableRefObject<HTMLDivElement | null>).current = node
+            if (!isDocked && !isBlurred) {
+              ;(liquidGlass.ref as React.MutableRefObject<HTMLDivElement | null>).current = node
+            }
+          }}
           className={`taskbar-pill${isLight ? ' theme-light' : ''}`}
           style={{
             position: 'relative',
@@ -435,10 +471,30 @@ const DockStaticIcon: React.FC<{
   const ref = useRef<HTMLButtonElement>(null)
   const enabledRef = useRef(enabled)
   enabledRef.current = enabled
+  const centerXRef = useRef<number>(0)
+  const prevMvRef = useRef<number>(Infinity)
+
+  useEffect(() => {
+    const updateCenter = () => {
+      const b = ref.current?.getBoundingClientRect()
+      if (b && b.width > 0) centerXRef.current = b.x + b.width / 2
+    }
+    updateCenter()
+    if (!ref.current || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(updateCenter)
+    ro.observe(ref.current)
+    return () => ro.disconnect()
+  }, [])
+
   const distance = useTransform(mouseX, (val: number) => {
+    const wasInf = !Number.isFinite(prevMvRef.current)
+    prevMvRef.current = val
     if (!enabledRef.current || !Number.isFinite(val)) return 999
-    const bounds = ref.current?.getBoundingClientRect() ?? { x: 0, width: 0 }
-    return val - bounds.x - bounds.width / 2
+    if (wasInf || centerXRef.current === 0) {
+      const b = ref.current?.getBoundingClientRect()
+      if (b && b.width > 0) centerXRef.current = b.x + b.width / 2
+    }
+    return val - centerXRef.current
   })
   const sizeTransform = useTransform(distance, [-90, 0, 90], [32, 48, 32])
   const size = useSpring(sizeTransform, { mass: 0.1, stiffness: 180, damping: 14 })
@@ -548,13 +604,14 @@ const DockedWaveBackdrop: React.FC<{
     clipPath2d: restPath,
     edgeInsetX: ear,
     refraction: glassLevel >= 20,
-    backgroundOpacity: isHighGlass ? 0.07 : 0.07 + (1 - glassFactor) * 0.15,
-    displace: isHighGlass ? 2 : Math.max(0.5, Number((2 * glassFactor).toFixed(1))),
+    tintColor: '255 255 255',
+    backgroundOpacity: isHighGlass ? 0.08 : 0.08 + (1 - glassFactor) * 0.14,
+    displace: isHighGlass ? 8 : Math.max(1.5, Number((8 * glassFactor).toFixed(1))),
     saturation: isHighGlass ? 1.85 : 1.25 + 0.6 * glassFactor,
-    distortionScale: isHighGlass ? 80 : Math.round(80 * glassFactor),
+    distortionScale: isHighGlass ? 68 : Math.round(68 * glassFactor),
     redOffset: 0,
     greenOffset: 0,
-    blueOffset: isHighGlass ? 10 : Number((10 * glassFactor).toFixed(1)),
+    blueOffset: isHighGlass ? 8 : Number((8 * glassFactor).toFixed(1)),
     bezelWidth: isHighGlass ? 28 : Math.max(10, Math.round(28 * (0.4 + 0.6 * glassFactor))),
   })
 

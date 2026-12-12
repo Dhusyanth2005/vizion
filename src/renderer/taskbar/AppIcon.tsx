@@ -78,6 +78,20 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
   dockEffectRef.current = dockEffect
   const fallbackX = useRef(Infinity)
   const mv = mouseX ?? (fallbackX as unknown as MotionValue<number>)
+  const centerXRef = useRef<number>(0)
+  const prevMvRef = useRef<number>(Infinity)
+
+  useEffect(() => {
+    const updateCenter = () => {
+      const b = btnRef.current?.getBoundingClientRect()
+      if (b && b.width > 0) centerXRef.current = b.x + b.width / 2
+    }
+    updateCenter()
+    if (!btnRef.current || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(updateCenter)
+    ro.observe(btnRef.current)
+    return () => ro.disconnect()
+  }, [])
 
   useEffect(() => {
     if (!mouseX) return
@@ -86,9 +100,14 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
     })
   }, [mouseX])
   const distance = useTransform(mv, (val: number) => {
+    const wasInf = !Number.isFinite(prevMvRef.current)
+    prevMvRef.current = val
     if (!dockEffectRef.current || !Number.isFinite(val)) return 999
-    const bounds = btnRef.current?.getBoundingClientRect() ?? { x: 0, width: 0 }
-    return val - bounds.x - bounds.width / 2
+    if (wasInf || centerXRef.current === 0) {
+      const b = btnRef.current?.getBoundingClientRect()
+      if (b && b.width > 0) centerXRef.current = b.x + b.width / 2
+    }
+    return val - centerXRef.current
   })
   const sizeTransform = useTransform(distance, [-90, 0, 90], [32, 48, 32])
   const size = useSpring(sizeTransform, { mass: 0.1, stiffness: 180, damping: 14 })

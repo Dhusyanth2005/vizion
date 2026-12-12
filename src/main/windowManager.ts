@@ -2,6 +2,7 @@ import { BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { native } from './nativeBridge'
+import { captureScreenBackdropForWindow, sendBackdropToWindow } from './backdrop'
 import type { ConfigManager } from './configManager'
 
 export interface WindowRefs {
@@ -27,10 +28,11 @@ export class WindowManager {
   private _taskbarHideTimeout: ReturnType<typeof setTimeout> | null = null
   private _taskbarVisible = false
   private _taskbarHeight = 64
+  private _taskbarPillW = 0
   private _islandAutoHideTimer: ReturnType<typeof setTimeout> | null = null
   private _stopFgWatch: (() => void) | null = null
-  private _onDesktop = true
-  private _islandVisible = true
+  private _onDesktop = false
+  private _islandVisible = false
   private _islandW = 220
   private _islandH = 36
   private _launchpadVisible = false
@@ -54,7 +56,7 @@ export class WindowManager {
     const taskbarWidth  = cfg.width  ?? Math.round(screenWidth * 0.6)
     this._taskbarHeight = taskbarHeight
 
-    const winW = mode === 'blurred' ? screenWidth : Math.max(taskbarWidth, Math.round(screenWidth * 0.72))
+    const winW = mode === 'blurred' ? screenWidth : Math.max(taskbarWidth, Math.round(screenWidth * 0.92))
     const winH = 104
     const x = mode === 'blurred' ? 0 : Math.round((screenWidth - winW) / 2)
     const yShown = screenHeight - winH
@@ -97,6 +99,20 @@ export class WindowManager {
     }
 
     this.windows.taskbar = win
+    win.webContents.on('did-finish-load', () => {
+      if (!win.isDestroyed() && this._taskbarVisible) {
+        win.webContents.send('taskbar:visibility', true)
+      }
+    })
+    win.webContents.on('did-fail-load', (_e, code, desc) => {
+      console.error('[Taskbar] did-fail-load:', code, desc)
+    })
+    win.webContents.on('render-process-gone', (_e, details) => {
+      console.error('[Taskbar] render-process-gone:', details)
+    })
+    win.webContents.on('console-message', (_e, level, msg) => {
+      if (level >= 2) console.error('[Taskbar console]', msg)
+    })
     if (!autohide) {
       this._taskbarVisible = true
       win.webContents.once('did-finish-load', () => {
@@ -115,7 +131,7 @@ export class WindowManager {
     const mode = cfg?.mode ?? 'floating'
     const autohide = cfg?.autohide ?? true
     const taskbarWidth = cfg?.width ?? Math.round(screenWidth * 0.6)
-    const winW = mode === 'blurred' ? screenWidth : Math.max(taskbarWidth, Math.round(screenWidth * 0.72))
+    const winW = mode === 'blurred' ? screenWidth : Math.max(taskbarWidth, Math.round(screenWidth * 0.92))
     const winH = 104
     const x = mode === 'blurred' ? 0 : Math.round((screenWidth - winW) / 2)
     const y = screenHeight - winH
@@ -149,10 +165,17 @@ export class WindowManager {
     if (this._taskbarAutoHideTimer) clearTimeout(this._taskbarAutoHideTimer)
 
     // Tight vertical tolerance & short debounce so hide feels instant
-    const TOP_TOLERANCE = 8    // px above the bar top edge
-    const HIDE_DEBOUNCE = 80   // ms cursor must be outside before hiding
+    const TOP_TOLERANCE = 10   // px above the bar top edge
+    const HIDE_DEBOUNCE = 200  // ms cursor must be outside before hiding
     let outsideSince = 0       // timestamp when cursor first left bar zone
     let wasOverBar = false
+    let lastIgnoreMouse: boolean | null = null
+    const setIgnore = (ignore: boolean) => {
+      if (ignore !== lastIgnoreMouse) {
+        lastIgnoreMouse = ignore
+        win.setIgnoreMouseEvents(ignore)
+      }
+    }
 
     const tick = () => {
       if (win.isDestroyed()) {
@@ -164,12 +187,17 @@ export class WindowManager {
       const autohide = cfg?.autohide ?? true
       const mode = cfg?.mode ?? 'floating'
       const { x: cx, y: cy } = screen.getCursorScreenPoint()
-      const pillLeft = Math.round((screenW - barW) / 2) - 16
-      const pillRight = pillLeft + barW + 32
-      const pillTop = mode === 'floating' ? screenH - 72 : screenH - 64
+      const { x: monX, width: monW, height: monH } = screen.getPrimaryDisplay().bounds
+      const effectiveW = mode === 'blurred'
+        ? monW
+        : Math.max(barW, this._taskbarPillW || Math.round(monW * 0.72))
+      const pillLeft = mode === 'blurred' ? monX : monX + Math.round((monW - effectiveW) / 2) - 40
+      const pillRight = mode === 'blurred' ? monX + monW : pillLeft + effectiveW + 80
+      const pillTop = mode === 'floating' ? monH - 76 : monH - 68
 
-      // Trigger open: cursor touches the last 3 px of screen bottom
-      const atBottomEdge = cy >= screenH - 3
+      // Trigger open: cursor touches the last 6 px of screen bottom (handles DPI scaling rounding)
+      const { y: monY } = screen.getPrimaryDisplay().bounds
+      const atBottomEdge = cy >= monY + monH - 6
 
       // Keep open: cursor is over (or within 8px above) the visible bar
       const overShownBar =
@@ -190,7 +218,7 @@ export class WindowManager {
           win.setOpacity(1)
           win.webContents.send('taskbar:visibility', true)
         }
-        win.setIgnoreMouseEvents(!overShownBar)
+        setIgnore(!overShownBar)
         this._taskbarAutoHideTimer = setTimeout(tick, overShownBar || atBottomEdge ? 16 : 45)
         return
       }
@@ -205,14 +233,14 @@ export class WindowManager {
             clearTimeout(this._taskbarHideTimeout)
             this._taskbarHideTimeout = null
           }
-          win.setIgnoreMouseEvents(false)
+          setIgnore(false)
           if (!win.isVisible()) win.showInactive()
           win.setOpacity(1)
           win.setAlwaysOnTop(true, 'screen-saver')
           win.moveTop()
           win.webContents.send('taskbar:visibility', true)
         } else {
-          win.setIgnoreMouseEvents(!overShownBar && !atBottomEdge)
+          setIgnore(!overShownBar && !atBottomEdge)
         }
       } else {
         // Start debounce timer on first miss
@@ -221,7 +249,7 @@ export class WindowManager {
         if (this._taskbarVisible && Date.now() - outsideSince >= HIDE_DEBOUNCE) {
           this._taskbarVisible = false
           outsideSince = 0
-          win.setIgnoreMouseEvents(true)
+          setIgnore(true)
           win.webContents.send('taskbar:visibility', false)
           this._taskbarHideTimeout = setTimeout(() => {
             if (!this._taskbarVisible && !win.isDestroyed()) {
@@ -282,9 +310,14 @@ export class WindowManager {
 
     this.windows.island = win
     this.syncIslandPosition()
+    win.webContents.on('did-finish-load', () => {
+      if (this._onDesktop) {
+        void sendBackdropToWindow(win)
+      }
+    })
     this._islandW = islandWidth
     this._islandH = islandHeight
-    this._islandVisible = true
+    win.setOpacity(0)
     this._startIslandAutoHide(win)
 
     win.on('blur', () => {
@@ -305,13 +338,23 @@ export class WindowManager {
     if (this._stopFgWatch) this._stopFgWatch()
 
     this._stopFgWatch = native.watchForegroundDesktop((onDesktop) => {
+      const prev = this._onDesktop
       this._onDesktop = onDesktop
+      if (prev && !onDesktop && !win.isDestroyed()) {
+        win.webContents.send('backdrop:wallpaper', null)
+      }
     })
 
-    const HIDE_DEBOUNCE = 240
     let outsideSince = 0
     let expandedOutsideSince = 0
     let lastCollapseSentAt = 0
+    let lastIgnoreMouse: boolean | null = null
+    const setIgnore = (ignore: boolean) => {
+      if (ignore !== lastIgnoreMouse) {
+        lastIgnoreMouse = ignore
+        win.setIgnoreMouseEvents(ignore)
+      }
+    }
 
     const tick = () => {
       if (win.isDestroyed()) {
@@ -344,14 +387,17 @@ export class WindowManager {
         outsideSince = 0
         if (!this._islandVisible) {
           this._islandVisible = true
-          win.setAlwaysOnTop(true, 'screen-saver')
-          win.moveTop()
-          win.setOpacity(1)
-          win.webContents.send('island:visibility', true)
+          void captureScreenBackdropForWindow(win, 400).finally(() => {
+            if (win.isDestroyed() || !this._islandVisible) return
+            win.setAlwaysOnTop(true, 'screen-saver')
+            win.moveTop()
+            win.setOpacity(1)
+            win.webContents.send('island:visibility', true)
+          })
         }
         // Only capture mouse events when cursor is actually over the notch/top trigger;
         // otherwise pass clicks through the transparent 520x276 canvas!
-        win.setIgnoreMouseEvents(!(inHitbox || atTopEdge))
+        setIgnore(!(inHitbox || atTopEdge))
 
         // Fallback if a fast cursor exit misses DOM onMouseLeave before click-through engages
         if (this._islandH > 50 && !(inHitbox || atTopEdge)) {
@@ -367,12 +413,13 @@ export class WindowManager {
       } else {
         expandedOutsideSince = 0
         if (outsideSince === 0) outsideSince = Date.now()
-        if (this._islandVisible && Date.now() - outsideSince >= HIDE_DEBOUNCE) {
+        if (this._islandVisible && Date.now() - outsideSince >= (this._onDesktop ? 240 : 80)) {
           this._islandVisible = false
           outsideSince = 0
           win.setOpacity(0)
-          win.setIgnoreMouseEvents(true)
+          setIgnore(true)
           win.webContents.send('island:visibility', false)
+          win.webContents.send('backdrop:wallpaper', null)
         }
       }
       const active = this._islandVisible || this._islandH > 50 || atTopEdge || inHitbox
@@ -587,6 +634,27 @@ export class WindowManager {
     }
   }
 
+  invalidateIslandBackdrop(): void {
+    const win = this.windows.island
+    if (!win || win.isDestroyed()) return
+    if (!this._onDesktop && this._islandVisible) {
+      this._islandVisible = false
+      win.setOpacity(0)
+      win.webContents.send('island:visibility', false)
+    }
+    win.webContents.send('backdrop:wallpaper', null)
+  }
+
+  getTaskbarVisible(): boolean {
+    return this._taskbarVisible
+  }
+
+  setTaskbarPillWidth(width: number): void {
+    if (Number.isFinite(width) && width > 0) {
+      this._taskbarPillW = Math.round(width)
+    }
+  }
+
   resizeIsland(width: number, height: number): void {
     // Only update active hitbox dimensions — BrowserWindow stays at fixed 520x276
     // so animations never stutter from OS window resizing.
@@ -609,7 +677,10 @@ export class WindowManager {
     const { bounds } = screen.getPrimaryDisplay()
     const y = (this.config.get('notch')?.mode ?? 'island') === 'notch' ? bounds.y : bounds.y + 8
     const cur = win.getBounds()
-    if (cur.y !== y) win.setBounds({ x: cur.x, y, width: cur.width, height: cur.height })
+    if (cur.y !== y) {
+      win.setBounds({ x: cur.x, y, width: cur.width, height: cur.height })
+      void sendBackdropToWindow(win)
+    }
   }
 
   async openFocusWindow(mins: number, secLeft: number): Promise<void> {

@@ -548,7 +548,7 @@ export function useGlassSurface({
         ? 'blur(20px) saturate(1.4)'
         : refractive && filter && filterMatchesSize
           ? `url(#${filter.id}) saturate(${Math.max(1.35, saturation)}) brightness(1.03)`
-          : 'blur(0.3px) saturate(1.35) brightness(1.03)'
+          : `blur(${Math.max(0.3, Math.min(12, frost)).toFixed(1)}px) saturate(${Math.max(1.35, saturation)}) brightness(1.03)`
 
   const backgroundColor =
     mode === 'pending' ? `rgb(${tintColor} / ${backgroundOpacity})` : undefined
@@ -633,6 +633,22 @@ function sdRoundedBox(px: number, py: number, halfW: number, halfH: number, r: n
   return inside + outside - r
 }
 
+/** Signed distance to a top-attached notch silhouette (concave top ears, open top, rounded bottom). <0 inside. */
+function sdNotchBox(x: number, y: number, w: number, h: number, ear: number, r: number) {
+  const ax = x < w / 2 ? x : w - x
+  if (y < ear) {
+    const t = Math.sqrt(Math.max(0, y) / ear)
+    const xEdge = (2 * t - t * t) * ear
+    const normalScale = t / (Math.hypot(t, 1 - t) || 1)
+    return (xEdge - ax) * normalScale
+  }
+  const qx = ear + r - ax
+  const qy = y - (h - r)
+  const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0))
+  const inside = Math.min(Math.max(qx, qy), 0)
+  return inside + outside - r
+}
+
 /** Squircle-dome slope -> Snell's-law bend. `x` = 0 at the rim, 1 at centre. */
 function bendFromDepth(x: number) {
   const u = 1 - Math.min(1, Math.max(0, x))
@@ -673,18 +689,22 @@ function computeDisplacementData(opts: DisplacementOptions) {
   const W = Math.max(1, Math.round(opts.width * dpr))
   const H = Math.max(1, Math.round(opts.height * dpr))
   const insetX = Math.max(0, (opts.edgeInsetX ?? 0) * dpr)
+  const isNotch = insetX > 0
   const halfW = Math.max(1, W / 2 - insetX)
   const halfH = H / 2
   const centerX = W / 2
   const r = Math.min(opts.radius * dpr, halfW, halfH)
   const bevel = Math.max(1, opts.bevelDepth * dpr)
   const phi = buildPhiTable(bevel)
+  const sdf = (x: number, y: number) =>
+    isNotch
+      ? sdNotchBox(x + 0.5, y + 0.5, W, H, insetX, r)
+      : sdRoundedBox(x - centerX + 0.5, y - halfH + 0.5, halfW, halfH, r)
 
   const field = new Float32Array(W * H)
   for (let y = 0; y < H; y++) {
-    const py = y - halfH + 0.5
     for (let x = 0; x < W; x++) {
-      const d = sdRoundedBox(x - centerX + 0.5, py, halfW, halfH, r)
+      const d = sdf(x, y)
       field[y * W + x] = d > 0 ? 0 : samplePhi(phi, Math.min(bevel, -d))
     }
   }
@@ -693,13 +713,14 @@ function computeDisplacementData(opts: DisplacementOptions) {
   for (let y = 0; y < H; y++) {
     const py = y - halfH + 0.5
     for (let x = 0; x < W; x++) {
-      const px = x - centerX + 0.5
       const i = (y * W + x) << 2
-      const d = sdRoundedBox(px, py, halfW, halfH, r)
+      const d = sdf(x, y)
 
       if (d > 0) {
-        data[i] = data[i + 1] = data[i + 2] = 128
-        data[i + 3] = 0
+        data[i] = 128
+        data[i + 1] = 128
+        data[i + 2] = 0
+        data[i + 3] = 255
         continue
       }
 
@@ -718,12 +739,8 @@ function computeDisplacementData(opts: DisplacementOptions) {
 
       let specular = 0
       if (d >= -bevel) {
-        const gx =
-          sdRoundedBox(px + 1, py, halfW, halfH, r) -
-          sdRoundedBox(px - 1, py, halfW, halfH, r)
-        const gy =
-          sdRoundedBox(px, py + 1, halfW, halfH, r) -
-          sdRoundedBox(px, py - 1, halfW, halfH, r)
+        const gx = sdf(Math.min(W - 1, x + 1), y) - sdf(Math.max(0, x - 1), y)
+        const gy = sdf(x, Math.min(H - 1, y + 1)) - sdf(x, Math.max(0, y - 1))
         const len = Math.hypot(gx, gy) || 1
         const dot = (gx / len) * lx + (gy / len) * ly
         const rim = 1 - Math.min(1, -d / bevel)
@@ -767,6 +784,10 @@ async function generateDisplacementBlobUrl(opts: DisplacementOptions) {
     ctx.scale(dpr, dpr)
     ctx.fillStyle = '#ffffff'
     ctx.fill(new Path2D(opts.clipPath2d))
+    ctx.globalCompositeOperation = 'destination-over'
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.fillStyle = '#808000'
+    ctx.fillRect(0, 0, width, height)
     ctx.restore()
   }
   const blob = await new Promise<Blob | null>((resolve) =>

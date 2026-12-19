@@ -2,6 +2,7 @@ export type SurfaceId = 'forest' | 'black' | 'glass' | 'white' | 'lavender' | 'a
 export type ProgressStyleId = 'wavy' | 'line' | 'comet' | 'segmented' | 'eq'
 export type NotchMode = 'notch' | 'island'
 export type TaskbarMode = 'floating' | 'docked' | 'blurred'
+export type LaunchpadLook = 'classic' | 'applications'
 
 export const PROGRESS_STYLES: { id: ProgressStyleId; label: string }[] = [
   { id: 'wavy', label: 'Wavy' },
@@ -142,11 +143,16 @@ export interface NotchConfig {
   progressStyle: ProgressStyleId
 }
 
+export interface LaunchpadConfig {
+  look: LaunchpadLook
+}
+
 export interface AppConfig {
   taskbar: TaskbarConfig
   island: IslandConfig
   appearance: AppearanceConfig
   notch: NotchConfig
+  launchpad: LaunchpadConfig
   hideWindowsTaskbar: boolean
   launchAtStartup: boolean
   theme: 'dark' | 'light' | 'auto'
@@ -199,6 +205,9 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     showLyrics: true,
     openAtMusic: true,
     progressStyle: 'wavy',
+  },
+  launchpad: {
+    look: 'classic',
   },
   hideWindowsTaskbar: true,
   launchAtStartup: false,

@@ -202,6 +202,19 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
   ipcMain.handle('window:openSettings',   async () => { await wm.createSettingsWindow() })          // our own settings
   ipcMain.handle('window:toggleLaunchpad', () => wm.toggleLaunchpad())
   ipcMain.handle('window:closeLaunchpad',  () => wm.closeLaunchpad())
+  ipcMain.handle('launchpad:getPos', () => {
+    const win = wm.get('launchpad')
+    if (!win || win.isDestroyed()) return null
+    const b = win.getBounds()
+    return { x: b.x, y: b.y }
+  })
+  ipcMain.on('launchpad:move', (_e, x: number, y: number) => {
+    const win = wm.get('launchpad')
+    if (win && !win.isDestroyed()) {
+      win.setPosition(Math.round(x), Math.round(y))
+    }
+  })
+  ipcMain.handle('launchpad:refreshBackdrop', () => wm.refreshLaunchpadBackdrop())
   ipcMain.handle('launchpad:apps',   () => native.getInstalledApps())
   ipcMain.handle('launchpad:launch', (_e, appId: string) => {
     native.launchInstalledApp(appId)

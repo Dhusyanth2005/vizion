@@ -1,12 +1,7 @@
 import React, { useEffect, useState, useMemo, useRef } from 'react'
 import { Pin, PinOff, ExternalLink, ChevronLeft, ChevronRight } from 'lucide-react'
-
-interface InstalledApp {
-  name: string
-  appId: string
-  exe: string
-  icon: string
-}
+import { useAppConfig } from '../shared/useConfig'
+import { ApplicationsLaunchpad, type InstalledApp } from './ApplicationsLaunchpad'
 
 interface CtxMenu {
   app: InstalledApp
@@ -18,6 +13,8 @@ const COLS = 7
 const MAX_ROWS = 5
 
 export const Launchpad: React.FC = () => {
+  const { config } = useAppConfig()
+  const isApplicationsLook = (config.launchpad?.look ?? 'classic') === 'applications'
   const [apps, setApps] = useState<InstalledApp[]>([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
@@ -83,7 +80,7 @@ export const Launchpad: React.FC = () => {
 
   useEffect(() => {
     const el = gridAreaRef.current
-    if (!el) return
+    if (!el || isApplicationsLook) return
     const calcRows = () => {
       const h = el.clientHeight
       if (h <= 0) return
@@ -103,7 +100,7 @@ export const Launchpad: React.FC = () => {
       ro?.disconnect()
       window.removeEventListener('resize', calcRows)
     }
-  }, [apps.length])
+  }, [apps.length, isApplicationsLook])
 
   const appsPerPage = COLS * rowsPerPage
   const totalPages = Math.max(1, Math.ceil(filtered.length / appsPerPage))
@@ -111,6 +108,7 @@ export const Launchpad: React.FC = () => {
   const pageApps = filtered.slice(safePage * appsPerPage, (safePage + 1) * appsPerPage)
 
   useEffect(() => {
+    if (isApplicationsLook) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (ctx) setCtx(null)
@@ -121,7 +119,7 @@ export const Launchpad: React.FC = () => {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [api, totalPages, ctx])
+  }, [api, totalPages, ctx, isApplicationsLook])
 
   useEffect(() => { setPage(0); setCtx(null) }, [query])
 
@@ -164,6 +162,19 @@ export const Launchpad: React.FC = () => {
       setPinnedKeys(prev => [...new Set([...prev, key])])
       await api?.pinApp?.({ key, name: app.name, appId: app.appId, icon: app.icon })
     }
+  }
+
+  if (isApplicationsLook) {
+    return (
+      <ApplicationsLaunchpad
+        apps={apps}
+        loading={loading}
+        pinnedKeys={pinnedKeys}
+        onTogglePin={handleTogglePin}
+        onClose={() => api?.close?.()}
+        onLaunchApp={(appId) => api?.launchApp?.(appId)}
+      />
+    )
   }
 
   return (

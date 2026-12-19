@@ -78,6 +78,7 @@ export type GlassSurfaceOptions = {
   resizeDebounceMs?: number
   resizeThresholdW?: number
   stretchToleranceW?: number
+  notchShape?: boolean
 }
 
 export type GlassSurfaceSvgData = {
@@ -389,6 +390,7 @@ export function useGlassSurface({
   resizeDebounceMs = 120,
   resizeThresholdW = 6,
   stretchToleranceW = 60,
+  notchShape = false,
 }: GlassSurfaceOptions) {
   const reactId = useId().replace(/:/g, '')
   const ref = useRef<HTMLDivElement>(null)
@@ -450,8 +452,8 @@ export function useGlassSurface({
       if (filterIdRef.current && rw > 1 && rh > 1) {
         const feImg = document.getElementById(`${filterIdRef.current}-img`)
         if (feImg) {
-          feImg.setAttribute('width', String(Math.round(rw)))
-          feImg.setAttribute('height', String(Math.round(rh)))
+          feImg.setAttribute('width', rw.toFixed(2))
+          feImg.setAttribute('height', rh.toFixed(2))
         }
       }
       update(rw, rh)
@@ -482,6 +484,7 @@ export function useGlassSurface({
         edgeInsetX,
         clipPath2d,
         bottomBoost,
+        notchShape,
         dpr: 1,
       })
       await new Promise<void>((resolve) => {
@@ -513,7 +516,7 @@ export function useGlassSurface({
     return () => {
       cancelled = true
     }
-  }, [refractive, size.w, size.h, borderRadius, bezelWidth, edgeInsetX, clipPath2d, bottomBoost, scale, aberration, frost, reactId])
+  }, [refractive, size.w, size.h, borderRadius, bezelWidth, edgeInsetX, clipPath2d, bottomBoost, notchShape, scale, aberration, frost, reactId])
 
   useEffect(
     () => () => {
@@ -622,6 +625,7 @@ type DisplacementOptions = {
   light?: { x: number; y: number }
   dpr?: number
   bottomBoost?: number
+  notchShape?: boolean
 }
 
 /** Signed distance to a rounded box centred at the origin. <0 inside. */
@@ -689,7 +693,7 @@ function computeDisplacementData(opts: DisplacementOptions) {
   const W = Math.max(1, Math.round(opts.width * dpr))
   const H = Math.max(1, Math.round(opts.height * dpr))
   const insetX = Math.max(0, (opts.edgeInsetX ?? 0) * dpr)
-  const isNotch = insetX > 0
+  const isNotch = Boolean(opts.notchShape && insetX > 0)
   const halfW = Math.max(1, W / 2 - insetX)
   const halfH = H / 2
   const centerX = W / 2
@@ -763,7 +767,7 @@ const MAX_SDF_CACHE = 32
 
 /** PNG blob URL for feImage (WebKit rejects data: URIs inside feImage). */
 async function generateDisplacementBlobUrl(opts: DisplacementOptions) {
-  const key = `${Math.round(opts.width)}x${Math.round(opts.height)}r${Math.round(opts.radius)}b${Math.round(opts.bevelDepth)}x${Math.round(opts.edgeInsetX ?? 0)}bb${opts.bottomBoost ?? 1}d${opts.dpr ?? 1}${opts.clipPath2d ? `:${opts.clipPath2d.length}` : ''}`
+  const key = `${Math.round(opts.width)}x${Math.round(opts.height)}r${Math.round(opts.radius)}b${Math.round(opts.bevelDepth)}x${Math.round(opts.edgeInsetX ?? 0)}n${opts.notchShape ? 1 : 0}bb${opts.bottomBoost ?? 1}d${opts.dpr ?? 1}${opts.clipPath2d ? `:${opts.clipPath2d.length}` : ''}`
   const cached = _sdfBlobCache.get(key)
   if (cached) {
     _sdfBlobCache.delete(key)
@@ -827,7 +831,7 @@ function buildFilterSvg({ id, mapUrl, width, height, scale, aberration, frost }:
   const py = (pad / Math.max(1, height)) * 100
   const region = `x="-${px.toFixed(3)}%" y="-${py.toFixed(3)}%" width="${(100 + 2 * px).toFixed(3)}%" height="${(100 + 2 * py).toFixed(3)}%"`
 
-  const map = `<feImage id="${id}-img" href="${mapUrl}" xlink:href="${mapUrl}" x="0" y="0" width="${width}" height="${height}" result="map" preserveAspectRatio="none"/>`
+  const map = `<feFlood flood-color="rgb(128,128,0)" result="neutral"/><feImage id="${id}-img" href="${mapUrl}" xlink:href="${mapUrl}" x="0" y="0" width="${width}" height="${height}" result="rawMap" preserveAspectRatio="none"/><feMerge result="map"><feMergeNode in="neutral"/><feMergeNode in="rawMap"/></feMerge>`
   const displace = (s: number, result: string) =>
     `<feDisplacementMap in="SourceGraphic" in2="map" scale="${s}" xChannelSelector="R" yChannelSelector="G" result="${result}"/>`
 

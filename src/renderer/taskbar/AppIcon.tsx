@@ -82,21 +82,12 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
   const prevMvRef = useRef<number>(Infinity)
 
   useEffect(() => {
-    const updateCenter = () => {
-      const b = btnRef.current?.getBoundingClientRect()
-      if (b && b.width > 0) centerXRef.current = b.x + b.width / 2
-    }
-    updateCenter()
-    if (!btnRef.current || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(updateCenter)
-    ro.observe(btnRef.current)
-    return () => ro.disconnect()
-  }, [])
-
-  useEffect(() => {
     if (!mouseX) return
     return mouseX.on('change', (v) => {
-      if (!Number.isFinite(v)) setHovered(false)
+      if (!Number.isFinite(v)) {
+        setHovered(false)
+        centerXRef.current = 0
+      }
     })
   }, [mouseX])
   const distance = useTransform(mv, (val: number) => {
@@ -109,8 +100,13 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
     }
     return val - centerXRef.current
   })
-  const sizeTransform = useTransform(distance, [-90, 0, 90], [32, 48, 32])
-  const size = useSpring(sizeTransform, { mass: 0.1, stiffness: 180, damping: 14 })
+  const sizeTransform = useTransform(distance, (d: number) => {
+    const ad = Math.abs(d)
+    if (ad >= 120) return 32
+    const t = 0.5 * (1 + Math.cos((Math.PI * ad) / 120))
+    return 32 + 14 * t
+  })
+  const size = useSpring(sizeTransform, { mass: 0.1, stiffness: 200, damping: 18 })
   const displayName = exeBase(app.exe) || app.title
 
   // Close context menu on outside click

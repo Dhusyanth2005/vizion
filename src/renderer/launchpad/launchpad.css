@@ -387,3 +387,318 @@ html, body, #root {
   .lp-app-item, .lp-backdrop { animation: none; opacity: 1; }
   * { transition-duration: 0.01ms !important; }
 }
+
+/* ───────── Applications Card Look (macOS Tahoe style) ───────── */
+.lp-backdrop.lp-look-applications {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  justify-content: center;
+  padding: 0;
+}
+
+.lp-apps-card {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  border-radius: 26px;
+  background:
+    radial-gradient(120% 90% at 15% 10%, rgba(72, 92, 180, 0.28), transparent 55%),
+    radial-gradient(100% 80% at 85% 90%, rgba(44, 58, 130, 0.25), transparent 60%),
+    rgba(18, 22, 46, 0.78);
+  backdrop-filter: blur(36px) saturate(150%);
+  -webkit-backdrop-filter: blur(36px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  display: flex;
+  flex-direction: column;
+  padding: 22px 28px 18px;
+  overflow: hidden;
+}
+
+.lp-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+  margin-bottom: 14px;
+  cursor: grab;
+}
+
+.lp-apps-card.is-dragging .lp-card-header {
+  cursor: grabbing;
+}
+
+.lp-card-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.2px;
+}
+
+.lp-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lp-card-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 210px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.92);
+  transition: width 0.22s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.lp-card-search:focus-within {
+  width: 260px;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.lp-card-search input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #fff;
+  font-size: 12.5px;
+  font-family: inherit;
+}
+
+.lp-card-search input::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.lp-card-more-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.85);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.lp-card-more-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.lp-cat-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 18px;
+  flex-shrink: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.lp-cat-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.lp-cat-pill {
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.lp-cat-pill:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.lp-cat-pill.active {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.lp-card-grid-area {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.lp-card-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 18px;
+  column-gap: 14px;
+  align-content: start;
+}
+
+.lp-card-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: 14px;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.lp-card-item:hover {
+  transform: translateY(-2px) scale(1.04);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.lp-card-tile {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+  background: linear-gradient(160deg, rgba(36, 40, 60, 0.88), rgba(14, 16, 28, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 10px;
+}
+
+.lp-card-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.lp-card-name {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Light (White) surface overrides for Applications card */
+.lp-apps-card.theme-light {
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.lp-apps-card.theme-light .lp-card-title-wrap {
+  color: #111115;
+}
+.lp-apps-card.theme-light .lp-card-search {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.12);
+  color: #111115;
+}
+.lp-apps-card.theme-light .lp-card-search input {
+  color: #111115;
+}
+.lp-apps-card.theme-light .lp-card-search input::placeholder {
+  color: rgba(17, 17, 21, 0.45);
+}
+.lp-apps-card.theme-light .lp-card-more-btn {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.14);
+  color: #111115;
+}
+.lp-apps-card.theme-light .lp-card-more-btn:hover {
+  background: rgba(0, 0, 0, 0.12);
+}
+.lp-apps-card.theme-light .lp-cat-bar {
+  background: rgba(0, 0, 0, 0.05);
+  border-color: rgba(0, 0, 0, 0.08);
+}
+.lp-apps-card.theme-light .lp-cat-pill {
+  color: rgba(17, 17, 21, 0.68);
+}
+.lp-apps-card.theme-light .lp-cat-pill:hover {
+  color: #111115;
+  background: rgba(0, 0, 0, 0.06);
+}
+.lp-apps-card.theme-light .lp-cat-pill.active {
+  background: rgba(0, 0, 0, 0.12);
+  color: #111115;
+  box-shadow: none;
+}
+.lp-apps-card.theme-light .lp-card-item:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+.lp-apps-card.theme-light .lp-card-tile {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.92), rgba(235, 237, 244, 0.96));
+  border-color: rgba(0, 0, 0, 0.1);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1);
+}
+.lp-apps-card.theme-light .lp-card-name {
+  color: rgba(17, 17, 21, 0.9);
+}
+.lp-apps-card.theme-light .lp-dot {
+  background: rgba(17, 17, 21, 0.25);
+}
+.lp-apps-card.theme-light .lp-dot.active {
+  background: #111115;
+}
+.lp-apps-card.theme-light .lp-page-arrow {
+  color: rgba(17, 17, 21, 0.72);
+}
+
+/* Liquid Glass surface & inner container overrides (matches Notch .theme-glass) */
+.lp-apps-card.theme-glass .lp-card-search,
+.lp-apps-card.theme-glass .lp-card-more-btn,
+.lp-apps-card.theme-glass .lp-cat-bar,
+.lp-apps-card.theme-glass .lp-card-tile {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(12, 14, 22, 0.78) 100%);
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(12px) saturate(120%);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+}
+.lp-apps-card.theme-glass .lp-card-item:hover .lp-card-tile,
+.lp-apps-card.theme-glass .lp-card-more-btn:hover {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.25) 0%, rgba(14, 16, 26, 0.88) 100%);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+.lp-apps-card.theme-glass .lp-cat-pill.active {
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}

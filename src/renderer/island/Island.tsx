@@ -49,7 +49,9 @@ export const Island: React.FC = () => {
   const [nightLight, setNightLight] = useState(false)
   const [focusOn,    setFocusOn]    = useState(true)
   const [muted,      setMuted]      = useState(false)
-  const [islandVisible, setIslandVisible] = useState(true)
+  const [islandVisible, setIslandVisible] = useState(false)
+  const islandVisibleRef = useRef(false)
+  const visibleSinceRef = useRef(0)
 
   // Calls / Audio tab state
   const [micMuted,          setMicMuted]          = useState(false)
@@ -271,6 +273,7 @@ export const Island: React.FC = () => {
     borderRadius: currentRadius,
     clipPath2d: isNotchMode ? buildNotchPath(targetW, targetH, notchEar, currentRadius) : undefined,
     edgeInsetX: notchEar,
+    notchShape: isNotchMode,
     animating: glassAnimating,
     refraction: glassLevel >= 20,
     tintColor: '255 255 255',
@@ -316,7 +319,8 @@ export const Island: React.FC = () => {
 
   const handleMouseEnter = useCallback(() => {
     if (leaveTimer.current) { clearTimeout(leaveTimer.current); leaveTimer.current = null }
-    if (activeReminder) return
+    if (!islandVisibleRef.current || activeReminder) return
+    if (Date.now() - visibleSinceRef.current < 220) return
     if (!expandedRef.current && config.notch.openAtMusic) setTab('music')
     doExpand()
   }, [doExpand, activeReminder, config.notch.openAtMusic])
@@ -344,7 +348,10 @@ export const Island: React.FC = () => {
       }
     }
     const offVisibility = api.onVisibilityChange?.((vis: boolean) => {
+      if (vis && !islandVisibleRef.current) visibleSinceRef.current = Date.now()
+      islandVisibleRef.current = vis
       setIslandVisible(vis)
+      if (!vis) doCollapse()
     })
     window.addEventListener('blur', onWindowBlur)
     return () => {
@@ -844,6 +851,9 @@ export const Island: React.FC = () => {
         ref={liquidGlass.ref}
         className={`${expanded ? 'island-panel' : 'island-pill'}${isLight ? ' theme-light' : ''}${isGlass ? ' theme-glass' : ''}${isNotchMode ? ' notch-mode' : ''}`}
         onMouseEnter={handleMouseEnter}
+        onMouseMove={() => {
+          if (!expandedRef.current) handleMouseEnter()
+        }}
         onMouseLeave={handleMouseLeave}
         onDragOver={e => {
           if (e.dataTransfer?.types?.includes('Files')) {

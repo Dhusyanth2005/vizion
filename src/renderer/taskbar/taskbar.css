@@ -31,7 +31,6 @@ html, body, #root {
   align-items: flex-end;
   justify-content: center;
   padding-bottom: 12px;
-  -webkit-app-region: drag;
   user-select: none;
 }
 .taskbar-wrapper.mode-docked {

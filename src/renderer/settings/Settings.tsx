@@ -55,6 +55,7 @@ import {
   type ProgressStyleId,
   type SurfaceId,
   type TaskbarMode,
+  type LaunchpadLook,
 } from '../../shared/configSchema'
 
 type Tab =
@@ -109,6 +110,7 @@ export const Settings: React.FC = () => {
   const [query, setQuery] = useState('')
   const [lpPreviewPage, setLpPreviewPage] = useState(0)
   const [lpPreviewQuery, setLpPreviewQuery] = useState('')
+  const [lpPreviewCat, setLpPreviewCat] = useState('All')
   const [showGlassConfirm, setShowGlassConfirm] = useState(false)
   const [previewState, setPreviewState] = useState<'resting' | 'open'>('resting')
   const [previewVol, setPreviewVol] = useState(72)
@@ -139,6 +141,8 @@ export const Settings: React.FC = () => {
   const setNotchMode = (mode: NotchMode) => patchConfig({ notch: { mode } })
   const taskbarMode = config.taskbar.mode
   const setTaskbarMode = (mode: TaskbarMode) => patchConfig({ taskbar: { mode } })
+  const launchpadLook = config.launchpad?.look ?? 'classic'
+  const setLaunchpadLook = (look: LaunchpadLook) => patchConfig({ launchpad: { look } })
   const showDockedEffect = config.taskbar.showDockedEffect
   const setShowDockedEffect = (showDockedEffect: boolean) => patchConfig({ taskbar: { showDockedEffect } })
   const taskbarAutoHide = config.taskbar.autohide
@@ -458,38 +462,44 @@ export const Settings: React.FC = () => {
             )
           })() : tab === 'launchpad' ? (() => {
             const previewApps = [
-              { name: 'Explorer', color: '#f59e0b', glyph: '📁' },
-              { name: 'Browser', color: '#38bdf8', glyph: '🌐' },
-              { name: 'Terminal', color: '#334155', glyph: '>_', mono: true },
-              { name: 'Music', color: '#ec4899', glyph: '🎵' },
-              { name: 'Photos', color: '#60a5fa', glyph: '🖼' },
-              { name: 'Notes', color: '#facc15', glyph: '📝' },
-              { name: 'Mail', color: '#3b82f6', glyph: '✉️' },
-              { name: 'Calendar', color: '#ef4444', glyph: '📅' },
-              { name: 'Settings', color: '#64748b', glyph: '⚙️' },
-              { name: 'Store', color: '#0ea5e9', glyph: '🛍️' },
-              { name: 'Clock', color: '#1e293b', glyph: '⏰' },
-              { name: 'Camera', color: '#475569', glyph: '📷' },
-              { name: 'Weather', color: '#0284c7', glyph: '⛅' },
-              { name: 'Maps', color: '#22c55e', glyph: '🗺️' },
-              { name: 'Code', color: '#2563eb', glyph: '</>', mono: true },
-              { name: 'Files', color: '#8b5cf6', glyph: '🗂️' },
-              { name: 'Calculator', color: '#f97316', glyph: '÷' },
-              { name: 'Video', color: '#e11d48', glyph: '🎬' },
-              { name: 'Spotify', color: '#16a34a', glyph: '🎧' },
-              { name: 'Discord', color: '#6366f1', glyph: '💬' },
-              { name: 'Steam', color: '#1d4ed8', glyph: '🎮' },
-              { name: 'Figma', color: '#a855f7', glyph: '🎨' },
-              { name: 'Notion', color: '#3f3f46', glyph: 'N', mono: true },
-              { name: 'Podcasts', color: '#9333ea', glyph: '🎙️' },
-              { name: 'Recorder', color: '#dc2626', glyph: '⏺️' },
-              { name: 'Books', color: '#ea580c', glyph: '📚' },
-              { name: 'Tasks', color: '#10b981', glyph: '✓', mono: true },
-              { name: 'Compass', color: '#0891b2', glyph: '🧭' },
+              { name: 'Explorer', color: '#f59e0b', glyph: '📁', cat: 'Utilities' },
+              { name: 'Browser', color: '#38bdf8', glyph: '🌐', cat: 'Information & Reading' },
+              { name: 'Terminal', color: '#334155', glyph: '>_', mono: true, cat: 'Productivity & Finance' },
+              { name: 'Music', color: '#ec4899', glyph: '🎵', cat: 'Entertainment' },
+              { name: 'Photos', color: '#60a5fa', glyph: '🖼', cat: 'Creativity' },
+              { name: 'Notes', color: '#facc15', glyph: '📝', cat: 'Productivity & Finance' },
+              { name: 'Mail', color: '#3b82f6', glyph: '✉️', cat: 'Social' },
+              { name: 'Calendar', color: '#ef4444', glyph: '📅', cat: 'Productivity & Finance' },
+              { name: 'Settings', color: '#64748b', glyph: '⚙️', cat: 'Utilities' },
+              { name: 'Store', color: '#0ea5e9', glyph: '🛍️', cat: 'Other' },
+              { name: 'Clock', color: '#1e293b', glyph: '⏰', cat: 'Productivity & Finance' },
+              { name: 'Camera', color: '#475569', glyph: '📷', cat: 'Creativity' },
+              { name: 'Weather', color: '#0284c7', glyph: '⛅', cat: 'Information & Reading' },
+              { name: 'Maps', color: '#22c55e', glyph: '🗺️', cat: 'Information & Reading' },
+              { name: 'Code', color: '#2563eb', glyph: '</>', mono: true, cat: 'Productivity & Finance' },
+              { name: 'Files', color: '#8b5cf6', glyph: '🗂️', cat: 'Utilities' },
+              { name: 'Calculator', color: '#f97316', glyph: '÷', cat: 'Productivity & Finance' },
+              { name: 'Video', color: '#e11d48', glyph: '🎬', cat: 'Entertainment' },
+              { name: 'Spotify', color: '#16a34a', glyph: '🎧', cat: 'Entertainment' },
+              { name: 'Discord', color: '#6366f1', glyph: '💬', cat: 'Social' },
+              { name: 'Steam', color: '#1d4ed8', glyph: '🎮', cat: 'Entertainment' },
+              { name: 'Figma', color: '#a855f7', glyph: '🎨', cat: 'Creativity' },
+              { name: 'Notion', color: '#3f3f46', glyph: 'N', mono: true, cat: 'Productivity & Finance' },
+              { name: 'Podcasts', color: '#9333ea', glyph: '🎙️', cat: 'Entertainment' },
+              { name: 'Recorder', color: '#dc2626', glyph: '⏺️', cat: 'Utilities' },
+              { name: 'Books', color: '#ea580c', glyph: '📚', cat: 'Information & Reading' },
+              { name: 'Tasks', color: '#10b981', glyph: '✓', mono: true, cat: 'Productivity & Finance' },
+              { name: 'Compass', color: '#0891b2', glyph: '🧭', cat: 'Information & Reading' },
             ]
+            const lpCats = ['All', 'Social', 'Productivity & Finance', 'Utilities', 'Entertainment', 'Creativity', 'Information & Reading', 'Other']
+            const isAppsLook = launchpadLook === 'applications'
             const q = lpPreviewQuery.trim().toLowerCase()
-            const filteredLp = q ? previewApps.filter(a => a.name.toLowerCase().includes(q)) : previewApps
-            const perPage = 21
+            const filteredLp = previewApps.filter((a) => {
+              if (isAppsLook && lpPreviewCat !== 'All' && a.cat !== lpPreviewCat) return false
+              if (q && !a.name.toLowerCase().includes(q)) return false
+              return true
+            })
+            const perPage = isAppsLook ? 14 : 21
             const totalLpPages = Math.max(1, Math.ceil(filteredLp.length / perPage))
             const safeLpPage = Math.min(lpPreviewPage, totalLpPages - 1)
             const visibleLp = filteredLp.slice(safeLpPage * perPage, (safeLpPage + 1) * perPage)
@@ -500,12 +510,29 @@ export const Settings: React.FC = () => {
                   style={{
                     ...styles.previewStage,
                     height: 368,
-                    padding: 0,
-                    display: 'block',
+                    padding: isAppsLook ? '16px 26px' : 0,
+                    display: isAppsLook ? 'flex' : 'block',
+                    alignItems: isAppsLook ? 'center' : undefined,
+                    justifyContent: isAppsLook ? 'center' : undefined,
                   }}
                 >
                   <div
-                    style={{
+                    style={isAppsLook ? {
+                      width: '100%',
+                      maxWidth: 572,
+                      height: '100%',
+                      padding: '14px 18px 10px',
+                      borderRadius: 18,
+                      background: isGlass ? 'rgba(18, 22, 34, 0.54)' : activeSurface.bg,
+                      border: activeSurface.border,
+                      color: activeSurface.text,
+                      boxShadow: '0 20px 44px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.2)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      fontFamily: activeFont.family,
+                    } : {
                       width: '100%',
                       height: '100%',
                       padding: '20px 28px 14px',
@@ -517,60 +544,117 @@ export const Settings: React.FC = () => {
                       fontFamily: activeFont.family,
                     }}
                   >
-                    {/* Mini Launchpad Search */}
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        width: 170,
-                        height: 26,
-                        padding: '0 10px',
-                        borderRadius: 999,
-                        background: 'rgba(255, 255, 255, 0.1)',
-                        border: '1px solid rgba(255, 255, 255, 0.16)',
-                      }}
-                    >
-                      <Search size={11} color="rgba(255,255,255,0.55)" />
-                      <input
-                        type="text"
-                        value={lpPreviewQuery}
-                        onChange={(e) => { setLpPreviewQuery(e.target.value); setLpPreviewPage(0) }}
-                        placeholder="Search"
+                    {isAppsLook ? (
+                      <>
+                        {/* Applications Card Header */}
+                        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: activeSurface.text, fontSize: 13, fontWeight: 500 }}>
+                            <svg width="20" height="19" style={{ flexShrink: 0 }} viewBox="3 4 18 16.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M8.1 14.7 13.5 5" />
+                              <path d="M5.6 19.1 6.5 17.6" />
+                              <path d="M10.5 5 11.0 5.9" />
+                              <path d="M13.1 9.6 18.4 19.1" />
+                              <path d="M4.2 15.2h10.1" />
+                              <path d="M18.3 15.2h1.5" />
+                            </svg>
+                            <span>Applications</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 5, width: 132, height: 22, padding: '0 8px', borderRadius: 999, background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.14)' }}>
+                              <Search size={10} color="rgba(255,255,255,0.55)" />
+                              <input
+                                type="text"
+                                value={lpPreviewQuery}
+                                onChange={(e) => { setLpPreviewQuery(e.target.value); setLpPreviewPage(0) }}
+                                placeholder="Search"
+                                style={{ flex: 1, minWidth: 0, background: 'transparent', border: 'none', outline: 'none', color: '#fff', fontSize: 10, fontFamily: 'inherit' }}
+                              />
+                            </div>
+                            <div style={{ width: 20, height: 20, borderRadius: '50%', border: '1px solid rgba(255,255,255,0.22)', background: 'rgba(255,255,255,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: 'rgba(255,255,255,0.8)' }}>⋯</div>
+                          </div>
+                        </div>
+
+                        {/* Category Pills */}
+                        <div style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 4, padding: '3px 5px', borderRadius: 999, background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', overflowX: 'auto' }}>
+                          {lpCats.map((cat) => (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() => { setLpPreviewCat(cat); setLpPreviewPage(0) }}
+                              style={{
+                                border: 'none',
+                                borderRadius: 999,
+                                padding: '3px 7px',
+                                fontSize: 9,
+                                fontWeight: 500,
+                                whiteSpace: 'nowrap',
+                                cursor: 'pointer',
+                                fontFamily: 'inherit',
+                                background: lpPreviewCat === cat ? 'rgba(255,255,255,0.18)' : 'transparent',
+                                color: lpPreviewCat === cat ? '#fff' : 'rgba(255,255,255,0.68)',
+                              }}
+                            >
+                              {cat}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      /* Mini Launchpad Search */
+                      <div
                         style={{
-                          flex: 1,
-                          minWidth: 0,
-                          background: 'transparent',
-                          border: 'none',
-                          outline: 'none',
-                          color: '#fff',
-                          fontSize: 11,
-                          fontFamily: 'inherit',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          width: 170,
+                          height: 26,
+                          padding: '0 10px',
+                          borderRadius: 999,
+                          background: 'rgba(255, 255, 255, 0.1)',
+                          border: '1px solid rgba(255, 255, 255, 0.16)',
                         }}
-                      />
-                      {lpPreviewQuery && (
-                        <button
-                          type="button"
-                          onClick={() => { setLpPreviewQuery(''); setLpPreviewPage(0) }}
+                      >
+                        <Search size={11} color="rgba(255,255,255,0.55)" />
+                        <input
+                          type="text"
+                          value={lpPreviewQuery}
+                          onChange={(e) => { setLpPreviewQuery(e.target.value); setLpPreviewPage(0) }}
+                          placeholder="Search"
                           style={{
-                            background: 'rgba(255,255,255,0.22)',
+                            flex: 1,
+                            minWidth: 0,
+                            background: 'transparent',
                             border: 'none',
+                            outline: 'none',
                             color: '#fff',
-                            width: 13,
-                            height: 13,
-                            borderRadius: '50%',
-                            fontSize: 10,
-                            lineHeight: 1,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
+                            fontSize: 11,
+                            fontFamily: 'inherit',
                           }}
-                        >
-                          ×
-                        </button>
-                      )}
-                    </div>
+                        />
+                        {lpPreviewQuery && (
+                          <button
+                            type="button"
+                            onClick={() => { setLpPreviewQuery(''); setLpPreviewPage(0) }}
+                            style={{
+                              background: 'rgba(255,255,255,0.22)',
+                              border: 'none',
+                              color: '#fff',
+                              width: 13,
+                              height: 13,
+                              borderRadius: '50%',
+                              fontSize: 10,
+                              lineHeight: 1,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                            }}
+                          >
+                            ×
+                          </button>
+                        )}
+                      </div>
+                    )}
 
                     {/* Mini 7x2 App Grid */}
                     <div
@@ -1406,6 +1490,32 @@ export const Settings: React.FC = () => {
                         </button>
                       )
                     })}
+                  </div>
+                </div>
+              </div>
+            ) : tab === 'launchpad' ? (
+              <div style={styles.card}>
+                <div style={styles.rowLast}>
+                  <div style={styles.rowText}>
+                    <div style={styles.rowLabel}>Look</div>
+                    <div style={styles.rowDesc}>
+                      Choose between the full-screen Classic grid or the floating Applications card with categories
+                    </div>
+                  </div>
+                  <div style={styles.segment}>
+                    {(['classic', 'applications'] as const).map((look) => (
+                      <button
+                        key={look}
+                        type="button"
+                        onClick={() => { setLaunchpadLook(look); setLpPreviewPage(0); setLpPreviewCat('All') }}
+                        style={{
+                          ...styles.segmentBtn,
+                          ...(launchpadLook === look ? styles.segmentBtnActive : {}),
+                        }}
+                      >
+                        {look === 'classic' ? 'Classic' : 'Applications'}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>

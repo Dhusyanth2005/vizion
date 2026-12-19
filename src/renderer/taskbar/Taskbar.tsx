@@ -43,30 +43,11 @@ export const Taskbar: React.FC = () => {
   const glassLevel = Math.max(0, Math.min(100, config.appearance.glassLevel ?? 100))
   const isHighGlass = glassLevel >= 75
   const glassFactor = glassLevel / 100
-  const [dockHovering, setDockHovering] = useState(false)
-  const dockHoverLeaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const enterDockHover = useCallback(() => {
-    if (dockHoverLeaveTimerRef.current) {
-      clearTimeout(dockHoverLeaveTimerRef.current)
-      dockHoverLeaveTimerRef.current = null
-    }
-    setDockHovering(true)
-  }, [])
-  const leaveDockHover = useCallback(() => {
-    if (dockHoverLeaveTimerRef.current) clearTimeout(dockHoverLeaveTimerRef.current)
-    dockHoverLeaveTimerRef.current = setTimeout(() => {
-      dockHoverLeaveTimerRef.current = null
-      setDockHovering(false)
-    }, 220)
-  }, [])
-  useEffect(() => () => {
-    if (dockHoverLeaveTimerRef.current) clearTimeout(dockHoverLeaveTimerRef.current)
-  }, [])
   const liquidGlass = useGlassSurface({
     enabled: !isDocked && !isBlurred && isGlass,
     borderRadius: taskbarRadius,
-    animating: showDockedEffect && dockHovering,
-    refraction: glassLevel >= 20,
+    animating: false,
+    refraction: glassLevel >= 50,
     tintColor: '255 255 255',
     backgroundOpacity: isHighGlass ? 0.03 : 0.08 + (1 - glassFactor) * 0.14,
     displace: isHighGlass ? 0.35 : Math.max(1.5, Number((8 * glassFactor).toFixed(1))),
@@ -74,7 +55,7 @@ export const Taskbar: React.FC = () => {
     distortionScale: isHighGlass ? 60 : Math.round(68 * glassFactor),
     redOffset: 0,
     greenOffset: 0,
-    blueOffset: isHighGlass ? 8 : Number((8 * glassFactor).toFixed(1)),
+    blueOffset: 0,
     bezelWidth: isHighGlass ? 20 : Math.max(10, Math.round(28 * (0.4 + 0.6 * glassFactor))),
     resizeDebounceMs: 600,
     resizeThresholdW: 400,
@@ -278,7 +259,6 @@ export const Taskbar: React.FC = () => {
     }).catch(() => {})
     const offCursorOutside = api.onCursorOutside?.(() => {
       dockMouseX.set(Infinity)
-      leaveDockHover()
     })
     return () => {
       offCursorOutside?.()
@@ -315,6 +295,10 @@ export const Taskbar: React.FC = () => {
     <div
       className={`taskbar-wrapper mode-${taskbarMode}`}
       style={{ paddingBottom: isDocked ? 0 : isBlurred ? 6 : isGlass ? 24 : 12 }}
+      onMouseMove={(e) => {
+        if (!isBlurred && showDockedEffect) dockMouseX.set(e.clientX)
+      }}
+      onMouseLeave={() => dockMouseX.set(Infinity)}
     >
       {isBlurred && visible && (
         <GradualBlur
@@ -347,19 +331,6 @@ export const Taskbar: React.FC = () => {
             : { duration: 0.18, ease: [0.4, 0, 1, 1] })
           : { duration: 0.18, ease: [0.22, 1, 0.36, 1] }
         }
-        onMouseEnter={() => {
-          if (!isDocked && !isBlurred && isGlass && showDockedEffect) enterDockHover()
-        }}
-        onMouseMove={(e) => {
-          if (!isBlurred && showDockedEffect) {
-            dockMouseX.set(e.clientX)
-            if (isGlass && !isDocked) enterDockHover()
-          }
-        }}
-        onMouseLeave={() => {
-          dockMouseX.set(Infinity)
-          leaveDockHover()
-        }}
       >
         {isDocked && (
           <DockedWaveBackdrop
@@ -541,16 +512,13 @@ const DockStaticIcon: React.FC<{
   const prevMvRef = useRef<number>(Infinity)
 
   useEffect(() => {
-    const updateCenter = () => {
-      const b = ref.current?.getBoundingClientRect()
-      if (b && b.width > 0) centerXRef.current = b.x + b.width / 2
-    }
-    updateCenter()
-    if (!ref.current || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(updateCenter)
-    ro.observe(ref.current)
-    return () => ro.disconnect()
-  }, [])
+    return mouseX.on('change', (v) => {
+      if (!Number.isFinite(v)) {
+        setHovered(false)
+        centerXRef.current = 0
+      }
+    })
+  }, [mouseX])
 
   const distance = useTransform(mouseX, (val: number) => {
     const wasInf = !Number.isFinite(prevMvRef.current)
@@ -562,17 +530,21 @@ const DockStaticIcon: React.FC<{
     }
     return val - centerXRef.current
   })
-  const sizeTransform = useTransform(distance, [-90, 0, 90], [32, 48, 32])
-  const size = useSpring(sizeTransform, { mass: 0.1, stiffness: 180, damping: 14 })
-  const scaleTransform = useTransform(distance, [-90, 0, 90], [1, 1.5, 1])
-  const iconScale = useSpring(scaleTransform, { mass: 0.1, stiffness: 180, damping: 14 })
+  const sizeTransform = useTransform(distance, (d: number) => {
+    const ad = Math.abs(d)
+    if (ad >= 120) return 32
+    const t = 0.5 * (1 + Math.cos((Math.PI * ad) / 120))
+    return 32 + 14 * t
+  })
+  const size = useSpring(sizeTransform, { mass: 0.1, stiffness: 200, damping: 18 })
+  const scaleTransform = useTransform(distance, (d: number) => {
+    const ad = Math.abs(d)
+    if (ad >= 120) return 1
+    const t = 0.5 * (1 + Math.cos((Math.PI * ad) / 120))
+    return 1 + 0.44 * t
+  })
+  const iconScale = useSpring(scaleTransform, { mass: 0.1, stiffness: 200, damping: 18 })
   const [hovered, setHovered] = useState(false)
-
-  useEffect(() => {
-    return mouseX.on('change', (v) => {
-      if (!Number.isFinite(v)) setHovered(false)
-    })
-  }, [mouseX])
 
   return (
     <div className="app-icon-wrapper" style={enabled ? { height: 36, justifyContent: 'flex-end' } : undefined}>

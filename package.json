@@ -1,6 +1,6 @@
 {
   "name": "viziondeck",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": "iOS/macOS-inspired Liquid Glass desktop experience for Windows 11",
   "main": "out/main/index.js",
   "scripts": {

@@ -13,6 +13,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getPinnedMeta: () => ipcRenderer.invoke('pinned:getMeta'),
   pinApp: (exe: string) => ipcRenderer.invoke('pinned:add', exe),
   unpinApp: (exe: string) => ipcRenderer.invoke('pinned:remove', exe),
+  showAppContextMenu: (payload: {
+    name: string
+    pinKey: string
+    hwnd: number
+    appId?: string
+    running: boolean
+    isPinned: boolean
+  }) => ipcRenderer.send('taskbar:contextMenu', payload),
   onPinnedUpdate: (cb: (data: { keys: string[]; meta: Record<string, any> }) => void) => {
     ipcRenderer.on('taskbar:pinned:update', (_e, data) => cb(data))
   },

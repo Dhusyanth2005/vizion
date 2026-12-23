@@ -82,6 +82,10 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
   const prevMvRef = useRef<number>(Infinity)
 
   useEffect(() => {
+    centerXRef.current = 0
+  }, [app.isPinned, app.pinKey, running])
+
+  useEffect(() => {
     if (!mouseX) return
     return mouseX.on('change', (v) => {
       if (!Number.isFinite(v)) {
@@ -124,8 +128,20 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    const api = (window as any).electronAPI
+    if (api?.showAppContextMenu) {
+      api.showAppContextMenu({
+        name: displayName || app.title,
+        pinKey: app.pinKey || exeBase(app.exe),
+        hwnd: app.hwnd,
+        appId: app.appId,
+        running,
+        isPinned: !!app.isPinned,
+      })
+      return
+    }
     setCtx({ x: e.clientX, y: e.clientY })
-  }, [])
+  }, [app.exe, app.hwnd, app.appId, app.isPinned, app.pinKey, app.title, displayName, running])
 
   const handlePin = useCallback(() => {
     setCtx(null)
@@ -150,16 +166,20 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
         exit={{ opacity: 0, scale: 0.5, width: 0 }}
         transition={{ type: 'spring', stiffness: 400, damping: 20 }}
         layout
+        onLayoutAnimationComplete={() => { centerXRef.current = 0 }}
         onContextMenu={handleContextMenu}
       >
         <motion.button
           ref={btnRef}
           className="app-icon-btn"
           onClick={canClick ? onClick : undefined}
-          onMouseEnter={() => { if (dockEffect) setHovered(true) }}
+          onMouseEnter={() => {
+            centerXRef.current = 0
+            if (dockEffect) setHovered(true)
+          }}
           onMouseLeave={() => setHovered(false)}
           whileTap={canClick ? { scale: 0.94 } : {}}
-          title={dockEffect ? undefined : (app.title || displayName)}
+          title={dockEffect ? undefined : displayName}
           style={{
             cursor: canClick ? 'pointer' : 'default',
             position: 'relative',

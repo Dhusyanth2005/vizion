@@ -138,8 +138,23 @@ export const Launchpad: React.FC = () => {
     }
   }
 
-  const getAppKey = (app: InstalledApp) =>
-    (app.exe || app.name.toLowerCase().replace(/[^a-z0-9]/g, '')).toLowerCase()
+  const getAppKey = (app: InstalledApp) => {
+    const raw = (app.exe || '').trim()
+    const base = raw ? raw.split(/[\\/]/).pop()!.toLowerCase() : ''
+    const isSharedHost =
+      !base ||
+      base === 'applicationframehost.exe' ||
+      base === 'msedge.exe' ||
+      base === 'msedge_proxy.exe' ||
+      base === 'chrome.exe' ||
+      base === 'chrome_proxy.exe' ||
+      base === 'brave.exe' ||
+      base === 'firefox.exe'
+    if (isSharedHost) {
+      return app.name.toLowerCase().replace(/[^a-z0-9]/g, '') || base || app.appId.toLowerCase()
+    }
+    return base
+  }
 
   const handleContextMenu = (e: React.MouseEvent, app: InstalledApp) => {
     e.preventDefault()

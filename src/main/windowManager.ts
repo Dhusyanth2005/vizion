@@ -44,6 +44,8 @@ export class WindowManager {
   private _launchpadVisible = false
   private _launchpadLastBlurAt = 0
   private _launchpadOpenedAt = 0
+  private _launchpadCardW = 0
+  private _launchpadCardH = 0
   private _launchpadRefreshTimer: ReturnType<typeof setTimeout> | null = null
   private _launchpadDestroyTimer: ReturnType<typeof setTimeout> | null = null
   private _controlsDestroyTimer: ReturnType<typeof setTimeout> | null = null
@@ -770,6 +772,8 @@ export class WindowManager {
       const cardH = Math.min(Math.round(height * 0.78), 650)
       const cardX = x + Math.round((width - cardW) / 2)
       const cardY = y + Math.round((height - cardH) / 2)
+      this._launchpadCardW = cardW
+      this._launchpadCardH = cardH
       win.setBounds({ x: cardX, y: cardY, width: cardW, height: cardH })
       win.setAlwaysOnTop(true, 'floating')
       await captureScreenBackdropForWindow(win, 250)
@@ -781,6 +785,14 @@ export class WindowManager {
     win.setOpacity(1)
     win.focus()
     win.webContents.send('launchpad:opened')
+  }
+
+  moveLaunchpad(x: number, y: number): void {
+    const win = this.windows.launchpad
+    if (!win || win.isDestroyed()) return
+    const width = this._launchpadCardW || win.getBounds().width
+    const height = this._launchpadCardH || win.getBounds().height
+    win.setBounds({ x: Math.round(x), y: Math.round(y), width, height })
   }
 
   refreshLaunchpadBackdrop(): void {

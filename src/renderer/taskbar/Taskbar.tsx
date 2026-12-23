@@ -19,6 +19,7 @@ export interface AppInfo {
   icon: string        // base64 PNG from Win32
   appId?: string      // Launchpad AppID for launching when not running
   isPinned?: boolean  // merged in renderer
+  pinKey?: string     // exact key stored in pinnedApps / pinnedAppMeta
 }
 
 interface PinnedMeta {
@@ -186,8 +187,9 @@ export const Taskbar: React.FC = () => {
 
     for (const app of raw) {
       let key = exeBase(app.exe) || `hwnd_${app.hwnd}`
-      // Match against pinned keys directly or via UWP app name
-      if (!pinned.includes(key)) {
+      // Only match running UWP container windows (ApplicationFrameHost) by title to a pinned app name,
+      // so browser tabs containing e.g. "Netflix" never swallow the pinned Netflix icon.
+      if (!pinned.includes(key) && key === 'applicationframehost.exe') {
         const tLow = (app.title || '').toLowerCase()
         const found = pinned.find(pk => {
           const m = meta[pk]
@@ -201,7 +203,8 @@ export const Taskbar: React.FC = () => {
           ...app,
           icon: app.icon || meta[key]?.icon || '',
           appId: meta[key]?.appId,
-          isPinned: pinned.includes(key)
+          isPinned: pinned.includes(key),
+          pinKey: key,
         })
       }
     }
@@ -215,7 +218,8 @@ export const Taskbar: React.FC = () => {
           exe: exeKey,
           icon: m?.icon || '',
           appId: m?.appId,
-          isPinned: true
+          isPinned: true,
+          pinKey: exeKey,
         })
       }
     }
@@ -272,8 +276,8 @@ export const Taskbar: React.FC = () => {
     setPinnedExes(prev => [...new Set([...prev, key])])
   }, [api])
 
-  const handleUnpin = useCallback(async (exe: string) => {
-    const key = exeBase(exe)
+  const handleUnpin = useCallback(async (keyOrExe: string) => {
+    const key = keyOrExe.includes('\\') || keyOrExe.includes('/') ? exeBase(keyOrExe) : keyOrExe.toLowerCase()
     await api?.unpinApp?.(key)
     setPinnedExes(prev => prev.filter(p => p !== key))
   }, [api])
@@ -418,15 +422,15 @@ export const Taskbar: React.FC = () => {
         <AnimatePresence>
           {displayApps.map((app) => (
             <AppIcon
-              key={exeBase(app.exe) || app.hwnd}
+              key={app.pinKey || exeBase(app.exe) || app.hwnd}
               app={app}
               running={isRunning(app)}
               mouseX={dockMouseX}
               dockEffect={!isBlurred && showDockedEffect}
               isLight={isLight}
               onClick={() => handleLaunch(app)}
-              onPin={() => handlePin(app.exe)}
-              onUnpin={() => handleUnpin(app.exe)}
+              onPin={() => handlePin(app.pinKey || app.exe)}
+              onUnpin={() => handleUnpin(app.pinKey || app.exe)}
             />
           ))}
         </AnimatePresence>

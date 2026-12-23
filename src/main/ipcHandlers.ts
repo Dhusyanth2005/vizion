@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, nativeImage, net } from 'electron'
+import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, nativeImage, net, Menu } from 'electron'
 import { basename } from 'path'
 import { spawn } from 'child_process'
 import { readFileSync } from 'fs'
@@ -134,6 +134,60 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
     native.launchInstalledApp(appId)
   })
 
+  ipcMain.on('taskbar:contextMenu', (event, payload: {
+    name: string
+    pinKey: string
+    hwnd: number
+    appId?: string
+    running: boolean
+    isPinned: boolean
+  }) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    if (!win || win.isDestroyed()) return
+    const items: Electron.MenuItemConstructorOptions[] = [
+      { label: payload.name || 'App', enabled: false },
+      { type: 'separator' },
+    ]
+    if (payload.running && payload.hwnd > 0) {
+      items.push({
+        label: 'Bring to Front',
+        click: () => { void native.focusWindow(payload.hwnd) }
+      })
+    } else if (payload.appId) {
+      items.push({
+        label: 'Open',
+        click: () => { native.launchInstalledApp(payload.appId!) }
+      })
+    }
+    if (payload.isPinned) {
+      items.push({
+        label: 'Unpin from Taskbar',
+        click: () => {
+          const key = payload.pinKey
+          const pinned: string[] = (config.get('pinnedApps' as any) as string[]) ?? []
+          config.set('pinnedApps' as any, pinned.filter(p => p !== key))
+          const meta = { ...((config.get('pinnedAppMeta' as any) as Record<string, any>) ?? {}) }
+          if (key in meta) {
+            delete meta[key]
+            config.set('pinnedAppMeta' as any, meta)
+          }
+          broadcastPinned()
+        }
+      })
+    } else {
+      items.push({
+        label: 'Pin to Taskbar',
+        click: () => {
+          const key = payload.pinKey
+          const pinned: string[] = (config.get('pinnedApps' as any) as string[]) ?? []
+          if (!pinned.includes(key)) config.set('pinnedApps' as any, [...pinned, key])
+          broadcastPinned()
+        }
+      })
+    }
+    Menu.buildFromTemplate(items).popup({ window: win })
+  })
+
   // ─── Wi-Fi ─────────────────────────────────────────────────────────────────
   ipcMain.handle('wifi:status',    () => native.getWifiStatus())
   ipcMain.handle('wifi:set',       (_e, enabled: boolean) => native.setWifiEnabled(enabled))
@@ -210,10 +264,7 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
     return { x: b.x, y: b.y }
   })
   ipcMain.on('launchpad:move', (_e, x: number, y: number) => {
-    const win = wm.get('launchpad')
-    if (win && !win.isDestroyed()) {
-      win.setPosition(Math.round(x), Math.round(y))
-    }
+    wm.moveLaunchpad(x, y)
   })
   ipcMain.handle('launchpad:refreshBackdrop', () => wm.refreshLaunchpadBackdrop())
   ipcMain.handle('launchpad:apps',   () => native.getInstalledApps())

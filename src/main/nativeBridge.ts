@@ -996,6 +996,7 @@ public class IconExtractor {
     public delegate bool EnumWinProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWinProc lpEnumFunc, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
@@ -1011,6 +1012,31 @@ public class IconExtractor {
     public static IntPtr GetClassIcon(IntPtr hWnd, int idx) {
         if (IntPtr.Size == 8) return GetClassLongPtr64(hWnd, idx);
         return new IntPtr(GetClassLong32(hWnd, idx));
+    }
+
+    public static bool HasVisibleExternalApp(uint selfPid) {
+        bool found = false;
+        EnumWindows((h, l) => {
+            if (!IsWindowVisible(h) || IsIconic(h)) return true;
+            if (GetWindowTextLength(h) == 0) return true;
+            var cls = new StringBuilder(128);
+            GetClassName(h, cls, 128);
+            string c = cls.ToString();
+            if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd" || c == "Windows.UI.Core.CoreWindow") return true;
+            if (c != "CabinetWClass" && c != "ExploreWClass") {
+                if (GetWindow(h, 4) != IntPtr.Zero) return true;
+                int ex = GetWindowLong32(h, -20);
+                if ((ex & 0x80) != 0 && (ex & 0x40000) == 0) return true;
+            }
+            int cloaked = 0;
+            DwmGetWindowAttribute(h, 14, out cloaked, 4);
+            if (cloaked != 0) return true;
+            uint procId = 0;
+            GetWindowThreadProcessId(h, out procId);
+            if (procId != 0 && procId != selfPid) { found = true; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
     }
 
     public static List<long[]> ListWindows() {
@@ -1110,6 +1136,8 @@ while ($true) {
                 if ($cls -ne 'Progman' -and $cls -ne 'WorkerW' -and $cls -ne 'Shell_TrayWnd' -and $cls -ne 'Shell_SecondaryTrayWnd') {
                     $fgState = 'A'
                 }
+            } elseif ([IconExtractor]::HasVisibleExternalApp([uint32]${selfPid})) {
+                $fgState = 'A'
             }
         }
         if ($fgState -ne $lastFg) {
@@ -1731,6 +1759,7 @@ public class IconExtractor {
     public delegate bool EnumWinProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWinProc lpEnumFunc, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
@@ -1746,6 +1775,31 @@ public class IconExtractor {
     public static IntPtr GetClassIcon(IntPtr hWnd, int idx) {
         if (IntPtr.Size == 8) return GetClassLongPtr64(hWnd, idx);
         return new IntPtr(GetClassLong32(hWnd, idx));
+    }
+
+    public static bool HasVisibleExternalApp(uint selfPid) {
+        bool found = false;
+        EnumWindows((h, l) => {
+            if (!IsWindowVisible(h) || IsIconic(h)) return true;
+            if (GetWindowTextLength(h) == 0) return true;
+            var cls = new StringBuilder(128);
+            GetClassName(h, cls, 128);
+            string c = cls.ToString();
+            if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd" || c == "Windows.UI.Core.CoreWindow") return true;
+            if (c != "CabinetWClass" && c != "ExploreWClass") {
+                if (GetWindow(h, 4) != IntPtr.Zero) return true;
+                int ex = GetWindowLong32(h, -20);
+                if ((ex & 0x80) != 0 && (ex & 0x40000) == 0) return true;
+            }
+            int cloaked = 0;
+            DwmGetWindowAttribute(h, 14, out cloaked, 4);
+            if (cloaked != 0) return true;
+            uint procId = 0;
+            GetWindowThreadProcessId(h, out procId);
+            if (procId != 0 && procId != selfPid) { found = true; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
     }
 
     public static List<long[]> ListWindows() {

@@ -12,7 +12,7 @@ import {
   SlidersHorizontal, Headphones, Settings, Palette,
   SkipBack, SkipForward, Play, Pause,
   Wifi, Bluetooth, Moon, Volume2, VolumeX, Sun, Battery, BatteryCharging,
-  Mic, MicOff, Camera, ChevronDown, Minus, Plus, CloudSun,
+  Mic, MicOff, Camera, ChevronDown, Minus, Plus, CloudSun, Clock,
   ArrowDown, ArrowUp, Trash2, Copy, ExternalLink, FileText, FolderOpen, Upload, X, Check, Image as ImageIcon, List, Link2, RotateCcw, Cloud, CloudRain, CloudLightning, CloudSnow
 } from 'lucide-react'
 import './island.css'
@@ -27,7 +27,7 @@ interface WifiInfo    { connected: boolean; ssid: string; signalStrength: number
 
 type Tab =
   | 'music' | 'web' | 'notifications' | 'files' | 'clipboard'
-  | 'dashboard' | 'controls' | 'calls'
+  | 'dashboard' | 'controls' | 'calls' | 'screentime'
 
 const PILL_W = 220; const PILL_H = 36
 const EXP_W  = 500; const EXP_H  = 220
@@ -78,6 +78,14 @@ export const Island: React.FC = () => {
   const [gpuHist,      setGpuHist]      = useState<number[]>([1, 2, 1, 3, 2, 1, 0, 1])
   const [ramHist,      setRamHist]      = useState<number[]>([72, 74, 75, 76, 78, 79, 80, 80])
   const [weatherText,  setWeatherText]  = useState('No connection right no...')
+
+  // Screen Time state
+  type ScreenTimeApp = { key: string; name: string; icon: string; fgSec: number; bgSec: number }
+  type ScreenTimeDay = { date: string; dayLabel: string; fullDateLabel: string; totalFgSec: number; apps: ScreenTimeApp[] }
+  type ScreenTimeSnapshot = { todayDate: string; days: ScreenTimeDay[]; weekTotalFgSec: number; weekApps: ScreenTimeApp[] }
+  const [screenTimeData, setScreenTimeData] = useState<ScreenTimeSnapshot | null>(null)
+  const [screenTimeRange, setScreenTimeRange] = useState<'today' | '7days'>('today')
+  const [selectedDayIdx, setSelectedDayIdx] = useState<number>(6)
 
   // Clipboard, Notifications & Quick Links
   type ClipItem = { key: string; type: 'text' | 'image' | 'link' | 'file'; text?: string; filePath?: string; dataUrl?: string; width?: number; height?: number; time: string; ts: number }
@@ -541,6 +549,21 @@ export const Island: React.FC = () => {
     }).catch(() => setWeatherText('Weather unavailable'))
   }, [expanded, tab, api])
 
+  // ── Screen Time polling when Screen Time tab is open ───────────────────
+  useEffect(() => {
+    if (!expanded || tab !== 'screentime') return
+    let alive = true
+    const load = async () => {
+      try {
+        const snap = await api?.getScreenTime?.()
+        if (alive && snap) setScreenTimeData(snap)
+      } catch { /* ignore */ }
+    }
+    load()
+    const id = setInterval(load, 5000)
+    return () => { alive = false; clearInterval(id) }
+  }, [expanded, tab, api])
+
   // ── Clipboard refresh when Clipboard tab opens ─────────────────────────
   useEffect(() => {
     if (!expanded || tab !== 'clipboard') return
@@ -841,6 +864,7 @@ export const Island: React.FC = () => {
     { id: 'files',         Icon: Folder,            title: 'Files'         },
     { id: 'clipboard',     Icon: Clipboard,         title: 'Clipboard'     },
     { id: 'dashboard',     Icon: LayoutGrid,        title: 'Dashboard'     },
+    { id: 'screentime',    Icon: Clock,             title: 'Screen Time'   },
     { id: 'controls',      Icon: SlidersHorizontal, title: 'Controls'      },
     { id: 'calls',         Icon: Headphones,        title: 'Calls & Audio' },
   ]
@@ -1121,7 +1145,15 @@ export const Island: React.FC = () => {
                     )
                   })}
                   <div className="tabbar-sep" />
-                  <button className="tabbar-btn" title="Settings" onClick={() => api?.openSettings?.()}>
+                  <button
+                    className="tabbar-btn"
+                    title="Settings"
+                    onClick={() => {
+                      void Promise.resolve(api?.openSettings?.()).finally(() => {
+                        setTimeout(() => doCollapse(), 60)
+                      })
+                    }}
+                  >
                     <Settings size={15} strokeWidth={1.75} />
                   </button>
                 </div>
@@ -1712,6 +1744,144 @@ export const Island: React.FC = () => {
                       </div>
                     </motion.div>
                   )}
+
+                  {/* ── 4b. SCREEN TIME TAB ── */}
+                  {tab === 'screentime' && (() => {
+                    const fmtDur = (sec: number): string => {
+                      const s = Math.max(0, Math.round(sec))
+                      if (s === 0) return '0 min'
+                      if (s < 60) return `${s} sec`
+                      const totalMin = Math.floor(s / 60)
+                      const h = Math.floor(totalMin / 60)
+                      const m = totalMin % 60
+                      if (h === 0) return `${m} min`
+                      return m > 0 ? `${h} h ${m} min` : `${h} h`
+                    }
+                    const days = screenTimeData?.days ?? []
+                    const activeDay = days[selectedDayIdx] ?? days[days.length - 1]
+                    const isWeek = screenTimeRange === '7days'
+                    const totalSec = isWeek
+                      ? (screenTimeData?.weekTotalFgSec ?? 0)
+                      : (activeDay?.totalFgSec ?? 0)
+                    const dateLabel = isWeek
+                      ? 'Last 7 days'
+                      : (activeDay?.fullDateLabel ?? new Date().toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' }))
+                    const apps = isWeek
+                      ? (screenTimeData?.weekApps ?? [])
+                      : (activeDay?.apps ?? [])
+                    const maxDaySec = Math.max(1, ...days.map(d => d.totalFgSec))
+                    const maxAppSec = Math.max(1, ...apps.map(a => a.fgSec || a.bgSec))
+
+                    return (
+                      <motion.div key="screentime" className="st-tab"
+                        style={{ '--st-accent': accent } as React.CSSProperties}
+                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                      >
+                        <div className="st-left">
+                          <div className="st-top-row">
+                            <div className="st-range-pills">
+                              <button
+                                className={`st-pill${!isWeek ? ' active' : ''}`}
+                                onClick={() => { setScreenTimeRange('today'); setSelectedDayIdx(Math.max(0, days.length - 1)) }}
+                              >
+                                Today
+                              </button>
+                              <button
+                                className={`st-pill${isWeek ? ' active' : ''}`}
+                                onClick={() => setScreenTimeRange('7days')}
+                              >
+                                7 days
+                              </button>
+                            </div>
+                            <button
+                              className="st-trash-btn"
+                              title={isWeek ? 'Clear 7-day history' : 'Clear today'}
+                              onClick={async () => {
+                                const next = await api?.resetScreenTime?.(isWeek ? 'all' : 'today')
+                                if (next) setScreenTimeData(next)
+                              }}
+                            >
+                              <Trash2 size={13} strokeWidth={1.8} />
+                            </button>
+                          </div>
+
+                          <div className="st-summary">
+                            <div className="st-total">{fmtDur(totalSec)}</div>
+                            <div className="st-date">{dateLabel}</div>
+                          </div>
+
+                          <div className="st-chart">
+                            {(days.length > 0 ? days : Array.from({ length: 7 }, (_, i) => ({
+                              date: String(i), dayLabel: ['Tue','Wed','Thu','Fri','Sat','Sun','Mon'][i],
+                              fullDateLabel: '', totalFgSec: 0, apps: []
+                            }))).map((d, idx) => {
+                              const pct = d.totalFgSec > 0 ? Math.max(14, Math.round((d.totalFgSec / maxDaySec) * 100)) : 8
+                              const highlighted = isWeek || idx === selectedDayIdx
+                              return (
+                                <button
+                                  key={d.date}
+                                  className={`st-bar-col${highlighted ? ' active' : ''}`}
+                                  title={`${d.dayLabel}: ${fmtDur(d.totalFgSec)}`}
+                                  onClick={() => { setScreenTimeRange('today'); setSelectedDayIdx(idx) }}
+                                >
+                                  <div className="st-bar-track-v">
+                                    <div
+                                      className={`st-bar-pill${highlighted ? ' active' : ''}`}
+                                      style={{ height: `${pct}%` }}
+                                    />
+                                  </div>
+                                  <span className="st-bar-label">{d.dayLabel}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="st-right">
+                          {apps.length === 0 ? (
+                            <div className="st-empty">
+                              <Clock size={18} strokeWidth={1.7} />
+                              <span>Tracking app usage...</span>
+                            </div>
+                          ) : (
+                            <div className="st-app-list">
+                              {apps.map((a) => {
+                                const barPct = a.fgSec > 0 ? Math.max(4, Math.round((a.fgSec / maxAppSec) * 100)) : 0
+                                const iconSrc = a.icon
+                                  ? (a.icon.startsWith('data:') ? a.icon : `data:image/png;base64,${a.icon}`)
+                                  : ''
+                                return (
+                                  <div key={a.key} className="st-app-row">
+                                    <div className="st-app-icon">
+                                      {iconSrc ? (
+                                        <img src={iconSrc} alt="" draggable={false} />
+                                      ) : (
+                                        <span>{a.name.slice(0, 1).toUpperCase()}</span>
+                                      )}
+                                    </div>
+                                    <div className="st-app-main">
+                                      <div className="st-app-top">
+                                        <span className="st-app-name" title={a.name}>{a.name}</span>
+                                        <span className="st-app-fg">{fmtDur(a.fgSec)}</span>
+                                      </div>
+                                      <div className="st-app-sub">
+                                        <div className="st-bar-track-h">
+                                          <div className="st-bar-fill-h" style={{ width: `${barPct}%` }} />
+                                        </div>
+                                        {a.bgSec >= 60 && (
+                                          <span className="st-app-bg">+{fmtDur(a.bgSec)} background</span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </motion.div>
+                    )
+                  })()}
 
                   {/* ── 5. NOTIFICATIONS TAB ── */}
                   {tab === 'notifications' && (

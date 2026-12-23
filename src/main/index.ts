@@ -7,6 +7,7 @@ import { initUpdater } from './updater'
 import { ConfigManager } from './configManager'
 import { setupTray } from './tray'
 import { native } from './nativeBridge'
+import { screenTime } from './screenTime'
 import { spawnSync } from 'child_process'
 
 let windowManager: WindowManager
@@ -91,6 +92,7 @@ app.whenReady().then(async () => {
 
   // Persistent event-style guard: wakes every 250ms in-memory with zero new process spawns
   stopTaskbarGuard = native.startTaskbarGuard()
+  screenTime.start()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -104,5 +106,6 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  screenTime.flush()
   restoreTaskbar()
 })

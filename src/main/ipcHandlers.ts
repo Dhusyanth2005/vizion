@@ -4,6 +4,7 @@ import { spawn } from 'child_process'
 import { readFileSync } from 'fs'
 import os from 'os'
 import { native } from './nativeBridge'
+import { screenTime } from './screenTime'
 import { getBackdropForWindow } from './backdrop'
 import type { WindowManager } from './windowManager'
 import type { ConfigManager } from './configManager'
@@ -375,6 +376,8 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
   ipcMain.handle('taskbar:show',  () => native.showWindowsTaskbar())
   ipcMain.handle('power:get',     () => native.getPowerMode())
   ipcMain.handle('power:set',     (_e, mode: string) => native.setPowerMode(mode))
+  ipcMain.handle('screentime:get',   () => screenTime.getSnapshot())
+  ipcMain.handle('screentime:reset', (_e, scope?: 'today' | 'all') => screenTime.reset(scope ?? 'today'))
 
   // ─── Start background push loops ───────────────────────────────────────────
   startMediaPolling(wm)

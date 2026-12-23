@@ -1687,3 +1687,341 @@ html, body, #root {
   cursor: pointer;
   margin: 0;
 }
+
+/* ─── Screen Time Tab ────────────────────────────────────────────────────── */
+.st-tab {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 0.92fr 1.25fr;
+  gap: 14px;
+  padding: 2px 4px 2px;
+}
+
+.st-left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 0;
+  padding: 2px 0;
+}
+
+.st-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.st-range-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.st-pill {
+  background: transparent;
+  border: none;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.st-pill:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+}
+.st-pill.active {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-weight: 600;
+}
+
+.st-trash-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.52);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.st-trash-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.st-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+}
+.st-total {
+  font-size: 22px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -0.4px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.st-date {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.st-chart {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  align-items: end;
+  height: 76px;
+  padding-top: 4px;
+}
+
+.st-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  height: 100%;
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.st-bar-track-v {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.st-bar-pill {
+  width: 13px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.24);
+  transition: height 0.25s ease, background 0.18s ease;
+}
+.st-bar-col:hover .st-bar-pill {
+  background: rgba(255, 255, 255, 0.38);
+}
+.st-bar-pill.active {
+  background: var(--st-accent, #22e5ea);
+}
+.st-bar-col:hover .st-bar-pill.active {
+  background: var(--st-accent, #22e5ea);
+  filter: brightness(1.1);
+}
+.st-bar-label {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.56);
+  font-weight: 500;
+}
+.st-bar-col.active .st-bar-label {
+  color: #fff;
+  font-weight: 700;
+}
+
+.st-right {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.st-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 11.5px;
+}
+
+.st-app-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-right: 4px;
+}
+.st-app-list::-webkit-scrollbar {
+  width: 3px;
+}
+.st-app-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.18);
+  border-radius: 99px;
+}
+
+.st-app-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.st-app-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+.st-app-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.st-app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.st-app-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.st-app-name {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.94);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.st-app-fg {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.st-app-sub {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.st-bar-track-h {
+  flex: 1;
+  height: 3.5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.st-bar-fill-h {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--st-accent, #22e5ea);
+  transition: width 0.25s ease;
+}
+.st-app-bg {
+  font-size: 9.5px;
+  color: rgba(255, 255, 255, 0.5);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Light theme overrides for Screen Time */
+.theme-light .st-pill { color: rgba(0, 0, 0, 0.62); }
+.theme-light .st-pill:hover { color: #111; background: rgba(0, 0, 0, 0.06); }
+.theme-light .st-pill.active { background: rgba(0, 0, 0, 0.1); color: #111; }
+.theme-light .st-trash-btn { color: rgba(0, 0, 0, 0.45); }
+.theme-light .st-trash-btn:hover { background: rgba(0, 0, 0, 0.08); color: #111; }
+.theme-light .st-total { color: #111; }
+.theme-light .st-date { color: rgba(0, 0, 0, 0.52); }
+.theme-light .st-bar-pill { background: rgba(0, 0, 0, 0.14); }
+.theme-light .st-bar-pill.active { background: var(--st-accent, #0891b2); }
+.theme-light .st-bar-label { color: rgba(0, 0, 0, 0.52); }
+.theme-light .st-bar-col.active .st-bar-label { color: #111; }
+.theme-light .st-app-icon { background: rgba(0, 0, 0, 0.08); color: #111; }
+.theme-light .st-app-name { color: rgba(0, 0, 0, 0.88); }
+.theme-light .st-app-fg { color: rgba(0, 0, 0, 0.78); }
+.theme-light .st-bar-track-h { background: rgba(0, 0, 0, 0.1); }
+.theme-light .st-bar-fill-h { background: var(--st-accent, #0891b2); }
+.theme-light .st-app-bg { color: rgba(0, 0, 0, 0.5); }
+.theme-light .st-empty { color: rgba(0, 0, 0, 0.45); }
+
+/* Liquid Glass theme overrides for Screen Time */
+.theme-glass .st-tab {
+  gap: 8px;
+  padding: 2px 2px 0;
+}
+.theme-glass .st-left,
+.theme-glass .st-right {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(12, 14, 22, 0.78) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 14px;
+  padding: 8px 10px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(12px) saturate(120%);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+}
+.theme-glass .st-total {
+  font-size: 20px;
+}
+.theme-glass .st-chart {
+  height: 62px;
+}
+.theme-glass .st-pill {
+  color: rgba(255, 255, 255, 0.78);
+  border: 1px solid transparent;
+}
+.theme-glass .st-pill:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+.theme-glass .st-pill.active {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+.theme-glass .st-trash-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(255, 255, 255, 0.75);
+}
+.theme-glass .st-trash-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+.theme-glass .st-app-icon {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.theme-glass .st-bar-pill {
+  background: rgba(255, 255, 255, 0.22);
+}
+.theme-glass .st-bar-pill.active {
+  background: var(--st-accent, #22e5ea);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--st-accent, #22e5ea) 45%, transparent);
+}
+.theme-glass .st-bar-track-h {
+  background: rgba(255, 255, 255, 0.16);
+}
+.theme-glass .st-bar-fill-h {
+  background: var(--st-accent, #22e5ea);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--st-accent, #22e5ea) 35%, transparent);
+}

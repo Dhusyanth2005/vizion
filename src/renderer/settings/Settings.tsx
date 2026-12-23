@@ -16,10 +16,9 @@ import {
   SlidersHorizontal,
   Palette,
   PanelTop,
-  PanelBottom,
-  LayoutGrid,
-  LayoutDashboard,
-  Shapes,
+  Dock,
+  Rocket,
+  Blocks,
   Image as ImageIcon,
   Info,
   Search,
@@ -44,6 +43,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import previewCover from './preview-cover.jpg'
+import appIcon from '../../../resources/icons/icon.png'
+import pkg from '../../../package.json'
 import GradualBlur from '../shared/GradualBlur'
 import { useAppConfig } from '../shared/useConfig'
 import {
@@ -71,13 +72,13 @@ type Tab =
 
 /* ---------- Icons (lucide-react) ---------- */
 const icons: Record<Tab, LucideIcon> = {
-  general: SlidersHorizontal,
+  general: SettingsIcon,
   appearance: Palette,
   notch: PanelTop,
-  taskbar: PanelBottom,
-  launchpad: LayoutGrid,
-  panel: LayoutDashboard,
-  widget: Shapes,
+  taskbar: Dock,
+  launchpad: Rocket,
+  panel: SlidersHorizontal,
+  widget: Blocks,
   wallpaper: ImageIcon,
   about: Info,
 }
@@ -94,7 +95,7 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'about', label: 'About' },
 ]
 
-const APP_VERSION = '0.1.4'
+const APP_VERSION = pkg.version
 
 type UpdateStatusState = {
   status: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
@@ -218,11 +219,9 @@ export const Settings: React.FC = () => {
       {/* Title bar (drag region) */}
       <header style={styles.titlebar}>
         <div style={styles.brand}>
-          <div style={styles.logo} aria-hidden>
-            <div style={styles.logoPill} />
-          </div>
+          <img src={appIcon} alt="VizionDeck" style={styles.logoImg} />
           <span style={styles.brandName}>VizionDeck</span>
-          <span style={styles.version}>{APP_VERSION}</span>
+          <span style={styles.version}>v{APP_VERSION}</span>
         </div>
         <button
           style={styles.closeBtn}
@@ -1576,10 +1575,13 @@ export const Settings: React.FC = () => {
             ) : tab === 'about' ? (
               <div style={styles.card}>
                 <div style={styles.row}>
-                  <div style={styles.rowText}>
-                    <div style={styles.rowLabel}>VizionDeck</div>
-                    <div style={styles.rowDesc}>
-                      Version {updateStatus.currentVersion || APP_VERSION} · Windows 11 Dynamic Island & Taskbar
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                    <img src={appIcon} alt="VizionDeck" style={{ width: 34, height: 34, borderRadius: 8, objectFit: 'contain', flexShrink: 0 }} />
+                    <div style={styles.rowText}>
+                      <div style={styles.rowLabel}>VizionDeck</div>
+                      <div style={styles.rowDesc}>
+                        Version {updateStatus.currentVersion || APP_VERSION} · Windows 11 Dynamic Island & Taskbar
+                      </div>
                     </div>
                   </div>
                   <button
@@ -2053,17 +2055,14 @@ const styles: Record<string, React.CSSProperties> = {
     ...({ WebkitAppRegion: 'drag' } as React.CSSProperties),
   },
   brand: { display: 'flex', alignItems: 'center', gap: 10 },
-  logo: {
+  logoImg: {
     width: 24,
     height: 24,
-    borderRadius: 7,
-    border: '1px solid var(--ln-border-md, rgba(255,255,255,0.22))',
-    display: 'grid',
-    placeItems: 'start center',
-    paddingTop: 4,
-    boxSizing: 'border-box',
+    borderRadius: 6,
+    objectFit: 'contain',
+    display: 'block',
+    flexShrink: 0,
   },
-  logoPill: { width: 10, height: 4, borderRadius: 999, background: 'var(--ln-text, #fff)' },
   brandName: { fontSize: 16, fontWeight: 700, letterSpacing: 0.2 },
   version: { fontSize: 12, color: 'var(--ln-sub, rgba(255,255,255,0.4))' },
   closeBtn: {

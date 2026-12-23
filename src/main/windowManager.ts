@@ -26,6 +26,8 @@ export class WindowManager {
 
   private _taskbarAutoHideTimer: ReturnType<typeof setTimeout> | null = null
   private _taskbarHideTimeout: ReturnType<typeof setTimeout> | null = null
+  private _taskbarBackdropTimer: ReturnType<typeof setTimeout> | null = null
+  private _taskbarBackdropSeq = 0
   private _taskbarVisible = false
   private _taskbarHeight = 64
   private _taskbarPillW = 0
@@ -120,11 +122,44 @@ export class WindowManager {
     if (!autohide) {
       this._taskbarVisible = true
       win.webContents.once('did-finish-load', () => {
-        if (!win.isDestroyed()) win.webContents.send('taskbar:visibility', true)
+        if (!win.isDestroyed()) {
+          win.webContents.send('taskbar:visibility', true)
+          this._refreshTaskbarBackdrop(120)
+        }
       })
     }
     this._startAutoHide(win, screenWidth, screenHeight, taskbarWidth, taskbarHeight, x, yShown, screenHeight + 10)
     return win
+  }
+
+  private _refreshTaskbarBackdrop(delayMs = 0): void {
+    const tb = this.windows.taskbar
+    if (!tb || tb.isDestroyed()) return
+    if (this._taskbarBackdropTimer) {
+      clearTimeout(this._taskbarBackdropTimer)
+      this._taskbarBackdropTimer = null
+    }
+    const seq = ++this._taskbarBackdropSeq
+    tb.setOpacity(0)
+    tb.webContents.send('backdrop:wallpaper', null)
+
+    const runCapture = () => {
+      this._taskbarBackdropTimer = null
+      if (seq !== this._taskbarBackdropSeq || tb.isDestroyed() || !this._taskbarVisible) return
+      void captureScreenBackdropForWindow(tb, 250).finally(() => {
+        if (seq !== this._taskbarBackdropSeq || tb.isDestroyed() || !this._taskbarVisible) return
+        tb.setOpacity(1)
+        tb.setAlwaysOnTop(true, 'screen-saver')
+        tb.moveTop()
+        tb.webContents.send('taskbar:visibility', true)
+      })
+    }
+
+    if (delayMs <= 0) {
+      runCapture()
+    } else {
+      this._taskbarBackdropTimer = setTimeout(runCapture, delayMs)
+    }
   }
 
   syncTaskbarConfig(): void {
@@ -256,7 +291,6 @@ export class WindowManager {
       if (shouldBeVisible) {
         outsideSince = 0  // reset debounce counter
         if (!this._taskbarVisible) {
-          const wasFadingOut = this._taskbarHideTimeout !== null
           this._taskbarVisible = true
           if (this._taskbarHideTimeout) {
             clearTimeout(this._taskbarHideTimeout)
@@ -264,20 +298,7 @@ export class WindowManager {
           }
           if (!win.isVisible()) win.showInactive()
           setIgnore(!(overShownBar || atBottomEdge))
-          if (wasFadingOut) {
-            win.setOpacity(1)
-            win.setAlwaysOnTop(true, 'screen-saver')
-            win.moveTop()
-            win.webContents.send('taskbar:visibility', true)
-          } else {
-            void captureScreenBackdropForWindow(win, 250).finally(() => {
-              if (win.isDestroyed() || !this._taskbarVisible) return
-              win.setOpacity(1)
-              win.setAlwaysOnTop(true, 'screen-saver')
-              win.moveTop()
-              win.webContents.send('taskbar:visibility', true)
-            })
-          }
+          this._refreshTaskbarBackdrop(0)
         } else {
           setIgnore(!(overShownBar || atBottomEdge))
         }
@@ -382,66 +403,37 @@ export class WindowManager {
 
     this._stopFgWatch = native.watchForegroundDesktop((onDesktop) => {
       const prev = this._onDesktop
-      const lpWin = this.windows.launchpad
-      const lpFocused = Boolean(
+      const effectiveOnDesktop = onDesktop
+      this._onDesktop = effectiveOnDesktop
+      if (
+        prev !== effectiveOnDesktop &&
         this._launchpadVisible &&
         (this.config.get('launchpad')?.look ?? 'classic') === 'applications' &&
-        lpWin &&
-        !lpWin.isDestroyed() &&
-        lpWin.isFocused(),
-      )
-      // Focusing/dragging the floating Applications card shouldn't switch app-mode into desktop-mode
-      const effectiveOnDesktop = lpFocused ? prev : onDesktop
-      this._onDesktop = effectiveOnDesktop
+        Date.now() - this._launchpadOpenedAt > 350
+      ) {
+        if (this._launchpadRefreshTimer) {
+          clearTimeout(this._launchpadRefreshTimer)
+          this._launchpadRefreshTimer = null
+        }
+        this.closeLaunchpad()
+      }
       if (prev && !effectiveOnDesktop) {
         if (!win.isDestroyed()) win.webContents.send('backdrop:wallpaper', null)
-        const lp = this.windows.launchpad
-        if (lp && !lp.isDestroyed() && this._launchpadVisible && (this.config.get('launchpad')?.look ?? 'classic') === 'applications') {
-          if (this._launchpadRefreshTimer) clearTimeout(this._launchpadRefreshTimer)
-          lp.setOpacity(0)
-          lp.webContents.send('backdrop:wallpaper', null)
-          this._launchpadRefreshTimer = setTimeout(() => {
-            this._launchpadRefreshTimer = null
-            if (lp.isDestroyed() || !this._launchpadVisible) return
-            void captureScreenBackdropForWindow(lp, 250).finally(() => {
-              if (lp.isDestroyed() || !this._launchpadVisible) return
-              lp.setOpacity(1)
-            })
-          }, 320)
+        const tb = this.windows.taskbar
+        if (tb && !tb.isDestroyed()) {
+          if (this._taskbarVisible) {
+            this._refreshTaskbarBackdrop(220)
+          } else {
+            tb.webContents.send('backdrop:wallpaper', null)
+          }
         }
       }
-      // Wait for Windows minimize / Win+D animation to finish before showing/capturing Desktop on Taskbar & Applications Launchpad
+      // Wait for Windows minimize / Win+D animation to finish before showing/capturing Desktop on Taskbar
       if (!prev && effectiveOnDesktop) {
-        const lp = this.windows.launchpad
-        if (lp && !lp.isDestroyed() && this._launchpadVisible && (this.config.get('launchpad')?.look ?? 'classic') === 'applications') {
-          if (this._launchpadRefreshTimer) clearTimeout(this._launchpadRefreshTimer)
-          lp.setOpacity(0)
-          lp.webContents.send('backdrop:wallpaper', null)
-          this._launchpadRefreshTimer = setTimeout(() => {
-            this._launchpadRefreshTimer = null
-            if (lp.isDestroyed() || !this._launchpadVisible) return
-            void captureScreenBackdropForWindow(lp, 250).finally(() => {
-              if (lp.isDestroyed() || !this._launchpadVisible) return
-              lp.setOpacity(1)
-            })
-          }, 260)
-        }
         if (!this._taskbarVisible) {
           this._taskbarDesktopReadyAt = Date.now() + 260
         } else {
-          setTimeout(() => {
-            const tb = this.windows.taskbar
-            if (!tb || tb.isDestroyed() || !this._taskbarVisible || !this._onDesktop) return
-            tb.setOpacity(0)
-            tb.webContents.send('backdrop:wallpaper', null)
-            setTimeout(() => {
-              if (tb.isDestroyed() || !this._taskbarVisible) return
-              void captureScreenBackdropForWindow(tb, 250).finally(() => {
-                if (tb.isDestroyed() || !this._taskbarVisible) return
-                tb.setOpacity(1)
-              })
-            }, 30)
-          }, 260)
+          this._refreshTaskbarBackdrop(260)
         }
       }
     })
@@ -462,36 +454,18 @@ export class WindowManager {
       }
       const tb = this.windows.taskbar
       if (tb && !tb.isDestroyed() && this._taskbarVisible && Date.now() >= this._taskbarDesktopReadyAt) {
-        tb.setOpacity(0)
-        tb.webContents.send('backdrop:wallpaper', null)
-        setTimeout(() => {
-          if (tb.isDestroyed() || !this._taskbarVisible) return
-          void captureScreenBackdropForWindow(tb, 250).finally(() => {
-            if (tb.isDestroyed() || !this._taskbarVisible) return
-            tb.setOpacity(1)
-          })
-        }, 30)
+        this._refreshTaskbarBackdrop(140)
       }
-      const lp = this.windows.launchpad
       if (
-        lp &&
-        !lp.isDestroyed() &&
         this._launchpadVisible &&
         (this.config.get('launchpad')?.look ?? 'classic') === 'applications' &&
-        !lp.isFocused() &&
         Date.now() - this._launchpadOpenedAt > 350
       ) {
-        if (this._launchpadRefreshTimer) clearTimeout(this._launchpadRefreshTimer)
-        lp.setOpacity(0)
-        lp.webContents.send('backdrop:wallpaper', null)
-        this._launchpadRefreshTimer = setTimeout(() => {
+        if (this._launchpadRefreshTimer) {
+          clearTimeout(this._launchpadRefreshTimer)
           this._launchpadRefreshTimer = null
-          if (lp.isDestroyed() || !this._launchpadVisible) return
-          void captureScreenBackdropForWindow(lp, 250).finally(() => {
-            if (lp.isDestroyed() || !this._launchpadVisible) return
-            lp.setOpacity(1)
-          })
-        }, 220)
+        }
+        this.closeLaunchpad()
       }
     })
 

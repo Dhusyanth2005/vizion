@@ -4,5 +4,7 @@ dist/
 build/
 native/build/
 native/prebuilt/
+native/viziondeck-helper/target/
+*.tsbuildinfo
 .env
 *.log

@@ -1,6 +1,6 @@
 {
   "name": "viziondeck",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "description": "iOS/macOS-inspired Liquid Glass desktop experience for Windows 11",
   "main": "out/main/index.js",
   "scripts": {
@@ -38,7 +38,7 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
     "electron": "^31.1.0",
-    "electron-builder": "^24.13.3",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^2.3.0",
     "typescript": "^5.5.3",
     "vite": "^5.3.3"

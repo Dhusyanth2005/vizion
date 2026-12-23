@@ -52,6 +52,7 @@ export const Island: React.FC = () => {
   const [islandVisible, setIslandVisible] = useState(false)
   const islandVisibleRef = useRef(false)
   const visibleSinceRef = useRef(0)
+  const suppressExpandUntilRef = useRef(0)
 
   // Calls / Audio tab state
   const [micMuted,          setMicMuted]          = useState(false)
@@ -328,6 +329,7 @@ export const Island: React.FC = () => {
   const handleMouseEnter = useCallback(() => {
     if (leaveTimer.current) { clearTimeout(leaveTimer.current); leaveTimer.current = null }
     if (!islandVisibleRef.current || activeReminder) return
+    if (Date.now() < suppressExpandUntilRef.current) return
     if (Date.now() - visibleSinceRef.current < 220) return
     if (!expandedRef.current && config.notch.openAtMusic) setTab('music')
     doExpand()
@@ -1149,6 +1151,7 @@ export const Island: React.FC = () => {
                     className="tabbar-btn"
                     title="Settings"
                     onClick={() => {
+                      suppressExpandUntilRef.current = Date.now() + 650
                       void Promise.resolve(api?.openSettings?.()).finally(() => {
                         setTimeout(() => doCollapse(), 60)
                       })
@@ -1774,7 +1777,7 @@ export const Island: React.FC = () => {
 
                     return (
                       <motion.div key="screentime" className="st-tab"
-                        style={{ '--st-accent': accent } as React.CSSProperties}
+                        style={{ '--st-accent': accent } as MotionStyle}
                         initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
                       >
                         <div className="st-left">

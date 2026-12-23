@@ -1,0 +1,1 @@
+D:\desktop\VizionDeck\native\viziondeck-helper\target\release\viziondeck-helper.exe: D:\desktop\VizionDeck\native\viziondeck-helper\src\controls.rs D:\desktop\VizionDeck\native\viziondeck-helper\src\main.rs D:\desktop\VizionDeck\native\viziondeck-helper\src\winrt.rs

@@ -243,6 +243,8 @@ let _ctrlChild: ReturnType<typeof spawn> | null = null
 let _ctrlTmp = ''
 let _ctrlQueryId = 0
 let _ctrlOutBuf = ''
+let _ctrlIdleTimer: ReturnType<typeof setTimeout> | null = null
+let _win32UsingHelper = false
 const _ctrlPending = new Map<string, { resolve: (v: string) => void; timer: ReturnType<typeof setTimeout> }>()
 
 function ensureControlWorker(): ReturnType<typeof spawn> | null {
@@ -536,17 +538,38 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
   return child
 }
 
+function touchCtrlIdleTimer(): void {
+  if (_ctrlIdleTimer) clearTimeout(_ctrlIdleTimer)
+  _ctrlIdleTimer = setTimeout(() => {
+    _ctrlIdleTimer = null
+    if (_ctrlPending.size === 0 && _ctrlChild) {
+      try { _ctrlChild.kill() } catch { }
+    }
+  }, 30_000)
+}
+
 function sendControlCmd(cmd: string): void {
+  const isRustCmd = cmd.startsWith('VOL:') || cmd === 'WINA:1' || cmd === 'WINN:1'
+  if (isRustCmd && _win32UsingHelper && _win32Child?.stdin?.writable) {
+    try {
+      _win32Child.stdin.write(`${cmd}\n`)
+      return
+    } catch { /* fallback below */ }
+  }
   const child = ensureControlWorker()
   try {
     child?.stdin?.write(`${cmd}\n`)
+    touchCtrlIdleTimer()
   } catch { /* ignore */ }
 }
 
 function queryControlCmd(op: string, timeoutMs = 4000): Promise<string> {
-  const child = ensureControlWorker()
+  const isRustOp = op === 'BAT' || op === 'WIFI' || op === 'VOL'
+  const useRust = isRustOp && _win32UsingHelper && !!_win32Child?.stdin?.writable
+  const child = useRust ? _win32Child : ensureControlWorker()
   if (!child?.stdin?.writable) return Promise.resolve('')
   const id = String(++_ctrlQueryId)
+  if (!useRust) touchCtrlIdleTimer()
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
       _ctrlPending.delete(id)
@@ -915,7 +938,7 @@ async function parseMediaLine(out: string, sep = '~~SEP~~'): Promise<MediaInfo |
     }
   }
   const album = parts[2]?.trim() ?? ''
-  const isPlaying = parts[3]?.trim() === 'True'
+  const isPlaying = parts[3]?.trim().toLowerCase() === 'true'
   let duration = parseInt(parts[4] ?? '0', 10) || 0
   const position = parseInt(parts[5] ?? '0', 10) || 0
   let albumArt: string | null = parts[6]?.replace(/\s+/g, '') || null
@@ -960,9 +983,116 @@ function maybeStopWin32Watcher(): void {
   }
 }
 
+function resolveWin32HelperPath(): string | null {
+  const candidates: string[] = []
+  if (process.resourcesPath) {
+    candidates.push(join(process.resourcesPath, 'viziondeck-helper.exe'))
+  }
+  candidates.push(
+    join(process.cwd(), 'native', 'viziondeck-helper', 'target', 'release', 'viziondeck-helper.exe'),
+    join(__dirname, '../../native/viziondeck-helper/target/release/viziondeck-helper.exe')
+  )
+  for (const p of candidates) {
+    try {
+      if (existsSync(p)) return p
+    } catch { }
+  }
+  return null
+}
+
+function attachWin32WatcherStdout(child: ReturnType<typeof spawn>, cleanupTmp = false): void {
+  let buf = ''
+  child.stdout?.on('data', (d: Buffer) => {
+    buf += d.toString('utf8')
+    const lines = buf.split(/\r?\n/)
+    buf = lines.pop() ?? ''
+    for (const rawLine of lines) {
+      const line = rawLine.trim()
+      if (!line) continue
+      if (line === 'FG:D' || line === 'FG:A') {
+        const onDesk = line === 'FG:D'
+        _lastFgDesktop = onDesk
+        for (const fn of _win32FgListeners) { try { fn(onDesk) } catch { } }
+      } else if (line.startsWith('FGHWND:')) {
+        const hwnd = Number(line.slice(7))
+        if (Number.isFinite(hwnd) && hwnd > 0) {
+          for (const fn of _win32FgHwndListeners) { try { fn(hwnd) } catch { } }
+        }
+      } else if (line.startsWith('R:')) {
+        const rest = line.slice(2)
+        const sep = rest.indexOf(':')
+        if (sep !== -1) {
+          const id = rest.slice(0, sep)
+          const val = rest.slice(sep + 1)
+          const pending = _ctrlPending.get(id)
+          if (pending) {
+            clearTimeout(pending.timer)
+            _ctrlPending.delete(id)
+            pending.resolve(val)
+          }
+        }
+      } else if (line === 'BT:PAUSED') {
+        for (const fn of _winrtBtListeners) { try { fn() } catch { } }
+      } else if (line.startsWith('MEDIA:')) {
+        const payload = line.slice(6)
+        parseMediaLine(payload, '~~SEP~~').then((m) => {
+          for (const fn of _winrtMediaListeners) { try { fn(m) } catch { } }
+        }).catch(() => {})
+      } else if (line.startsWith('NOTIF:')) {
+        try {
+          const p = JSON.parse(line.slice(6))
+          const notif = {
+            id: Number(p.id) || Date.now(),
+            app:   p.app   ? Buffer.from(String(p.app),   'base64').toString('utf8') : '',
+            title: p.title ? Buffer.from(String(p.title), 'base64').toString('utf8') : '',
+            body:  p.body  ? Buffer.from(String(p.body),  'base64').toString('utf8') : '',
+          }
+          for (const fn of _winrtNotifListeners) { try { fn(notif) } catch { } }
+        } catch { /* ignore */ }
+      } else if (line.startsWith('APPS:')) {
+        const json = line.slice(5)
+        decodeRunningApps(json, false).then((apps) => {
+          _lastWin32Apps = apps
+          for (const fn of _win32AppsListeners) { try { fn(apps) } catch { } }
+        }).catch(() => {})
+      }
+    }
+  })
+  const onDone = () => {
+    if (cleanupTmp) {
+      try { if (_win32Tmp) unlinkSync(_win32Tmp) } catch { }
+      _win32Tmp = ''
+    }
+    if (_win32Child === child) {
+      _win32Child = null
+      _win32UsingHelper = false
+    }
+  }
+  child.on('close', onDone)
+  child.on('error', onDone)
+}
+
 function ensureWin32Watcher(): void {
   if (_win32Child && !_win32Child.killed) return
   const selfPid = process.pid
+
+  // Prefer lightweight native Rust helper when built (cuts PowerShell/.NET RAM overhead)
+  const helperPath = resolveWin32HelperPath()
+  if (helperPath) {
+    try {
+      const helper = spawn(helperPath, ['--self-pid', String(selfPid), '--with-winrt'], {
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'ignore']
+      })
+      _win32Child = helper
+      _win32UsingHelper = true
+      attachWin32WatcherStdout(helper, false)
+      return
+    } catch {
+      // Fall back to PowerShell watcher below
+    }
+  }
+
   const script = `
 $ErrorActionPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -1264,42 +1394,7 @@ while ($true) {
     { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }
   )
   _win32Child = child
-  let buf = ''
-  child.stdout?.on('data', (d: Buffer) => {
-    buf += d.toString('utf8')
-    const lines = buf.split(/\r?\n/)
-    buf = lines.pop() ?? ''
-    for (const rawLine of lines) {
-      const line = rawLine.trim()
-      if (!line) continue
-      if (line === 'FG:D' || line === 'FG:A') {
-        const onDesk = line === 'FG:D'
-        _lastFgDesktop = onDesk
-        for (const fn of _win32FgListeners) { try { fn(onDesk) } catch { } }
-      } else if (line.startsWith('FGHWND:')) {
-        const hwnd = Number(line.slice(7))
-        if (Number.isFinite(hwnd) && hwnd > 0) {
-          for (const fn of _win32FgHwndListeners) { try { fn(hwnd) } catch { } }
-        }
-      } else if (line.startsWith('APPS:')) {
-        const json = line.slice(5)
-        decodeRunningApps(json, false).then((apps) => {
-          _lastWin32Apps = apps
-          for (const fn of _win32AppsListeners) { try { fn(apps) } catch { } }
-        }).catch(() => {})
-      }
-    }
-  })
-  child.on('close', () => {
-    try { if (_win32Tmp) unlinkSync(_win32Tmp) } catch { }
-    _win32Tmp = ''
-    if (_win32Child === child) _win32Child = null
-  })
-  child.on('error', () => {
-    try { if (_win32Tmp) unlinkSync(_win32Tmp) } catch { }
-    _win32Tmp = ''
-    if (_win32Child === child) _win32Child = null
-  })
+  attachWin32WatcherStdout(child, true)
 }
 
 // ─── Shared WinRT Watcher (1 PS process for Media + BT Guard + Notifications) ──
@@ -1319,6 +1414,12 @@ function maybeStopWinRTWatcher(): void {
 }
 
 function ensureWinRTWatcher(): void {
+  // Reuse the single native Rust helper when running with --with-winrt (zero PowerShell!)
+  if (_win32UsingHelper && _win32Child && !_win32Child.killed) return
+  if (resolveWin32HelperPath()) {
+    ensureWin32Watcher()
+    if (_win32UsingHelper && _win32Child && !_win32Child.killed) return
+  }
   if (_winrtChild && !_winrtChild.killed) return
   const sep = '~~SEP~~'
   const script = `

@@ -93,6 +93,7 @@ app.whenReady().then(async () => {
   // Persistent event-style guard: wakes every 250ms in-memory with zero new process spawns
   stopTaskbarGuard = native.startTaskbarGuard()
   screenTime.start()
+  void windowManager.syncWallpaper()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -106,6 +107,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  windowManager?.destroyWallpaperWindow()
   screenTime.flush()
   restoreTaskbar()
 })

@@ -122,6 +122,22 @@ export const Settings: React.FC = () => {
     currentVersion: APP_VERSION,
   })
   const [updateDismissed, setUpdateDismissed] = useState(false)
+  const [wpStatus, setWpStatus] = useState<{ mode: string; paused: boolean; reason: string }>({
+    mode: 'system',
+    paused: false,
+    reason: '',
+  })
+
+  useEffect(() => {
+    const api = (window as any).electronAPI
+    api?.getWallpaperStatus?.().then((s: { mode: string; paused: boolean; reason: string }) => {
+      if (s) setWpStatus(s)
+    }).catch(() => {})
+    const offWp = api?.onWallpaperStatus?.((s: { mode: string; paused: boolean; reason: string }) => {
+      if (s) setWpStatus(s)
+    })
+    return () => { offWp?.() }
+  }, [])
 
   useEffect(() => {
     const api = (window as any).electronAPI
@@ -796,7 +812,7 @@ export const Settings: React.FC = () => {
                 </div>
               </div>
             )
-          })() : tab !== 'general' && (() => {
+          })() : tab !== 'general' && tab !== 'wallpaper' && (() => {
             const isNotch = notchMode === 'notch'
             const ear = 14
             const restW = showRestingTitle ? (isNotch ? 240 : 220) : (isNotch ? 148 : 128)
@@ -1573,7 +1589,214 @@ export const Settings: React.FC = () => {
                   />
                 </div>
               </div>
-            ) : tab === 'about' ? (
+            ) : tab === 'wallpaper' ? (() => {
+              const wp = config.wallpaper
+              const api = (window as any).electronAPI
+              const toFileUrl = (p: string) => {
+                if (!p) return ''
+                const n = p.replace(/\\/g, '/')
+                return n.startsWith('/') ? `file://${encodeURI(n)}` : `file:///${encodeURI(n)}`
+              }
+              const patchWp = async (partial: Partial<typeof wp>) => {
+                patchConfig({ wallpaper: partial })
+                setTimeout(() => { void api?.syncWallpaper?.() }, 40)
+              }
+              const addWallpaper = async (kind: 'image' | 'video') => {
+                const picked = await api?.pickWallpaper?.(kind)
+                if (!picked) return
+                const exists = wp.library.some((item) => item.path === picked.path)
+                const nextLib = exists ? wp.library : [picked, ...wp.library]
+                patchConfig({ wallpaper: { library: nextLib, mode: kind, path: picked.path } })
+                await api?.applyWallpaper?.({ mode: kind, path: picked.path })
+              }
+              const applyItem = async (mode: 'system' | 'image' | 'video', path?: string) => {
+                patchConfig({ wallpaper: { mode, path: path ?? '' } })
+                await api?.applyWallpaper?.({ mode, path })
+              }
+              const removeItem = (path: string) => {
+                const nextLib = wp.library.filter((item) => item.path !== path)
+                patchConfig({ wallpaper: { library: nextLib } })
+                if (wp.path === path) {
+                  void applyItem('system', '')
+                }
+              }
+              const statusText =
+                wp.mode === 'system'
+                  ? 'System default · 0% GPU'
+                  : wp.mode === 'image'
+                    ? 'Static image · 0% RAM / GPU'
+                    : wpStatus.paused
+                      ? `Paused (${wpStatus.reason || 'auto'}) · 0% GPU`
+                      : 'Live wallpaper · Playing'
+
+              return (
+                <>
+                  {/* Actions card */}
+                  <div style={{ ...styles.card, marginBottom: 14 }}>
+                    <div style={styles.rowLast}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Desktop wallpaper</div>
+                        <div style={styles.rowDesc}>{statusText}</div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                        <button type="button" style={styles.updateActionBtn} onClick={() => void addWallpaper('image')}>
+                          + Add Image
+                        </button>
+                        <button
+                          type="button"
+                          style={{ ...styles.updateActionBtn, background: effectiveAccent, color: '#111115', borderColor: effectiveAccent }}
+                          onClick={() => void addWallpaper('video')}
+                        >
+                          + Add Live Video / GIF
+                        </button>
+                        {wp.mode !== 'system' && (
+                          <button type="button" style={styles.updateActionBtn} onClick={() => void applyItem('system', '')}>
+                            Reset to System
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Saved library */}
+                  {wp.library.length > 0 && (
+                    <div style={{ ...styles.card, padding: 14, marginBottom: 14 }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Library</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 10 }}>
+                        {wp.library.map((item) => {
+                          const active = wp.mode === item.type && wp.path === item.path
+                          return (
+                            <div
+                              key={item.path}
+                              onClick={() => void applyItem(item.type, item.path)}
+                              style={{
+                                position: 'relative',
+                                borderRadius: 10,
+                                overflow: 'hidden',
+                                height: 88,
+                                cursor: 'pointer',
+                                border: active ? `2px solid ${effectiveAccent}` : '1px solid rgba(255,255,255,0.12)',
+                                background: '#09090d',
+                              }}
+                              title={item.name}
+                            >
+                              {item.type === 'video' && !/\.gif$/i.test(item.path) ? (
+                                <video src={`${toFileUrl(item.path)}#t=0.5`} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              ) : (
+                                <img src={toFileUrl(item.path)} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              )}
+                              <div
+                                style={{
+                                  position: 'absolute',
+                                  inset: 'auto 0 0 0',
+                                  padding: '3px 6px',
+                                  fontSize: 10.5,
+                                  color: '#fff',
+                                  background: 'linear-gradient(transparent, rgba(0,0,0,0.8))',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                }}
+                              >
+                                {item.type === 'video' ? 'LIVE · ' : ''}{item.name}
+                              </div>
+                              <button
+                                type="button"
+                                aria-label={`Remove ${item.name}`}
+                                onClick={(e) => { e.stopPropagation(); removeItem(item.path) }}
+                                style={{
+                                  position: 'absolute',
+                                  top: 4,
+                                  right: 4,
+                                  width: 20,
+                                  height: 20,
+                                  borderRadius: 999,
+                                  border: 'none',
+                                  background: 'rgba(0,0,0,0.65)',
+                                  color: '#fff',
+                                  display: 'grid',
+                                  placeItems: 'center',
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <X size={11} />
+                              </button>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Playback */}
+                  <div style={{ ...styles.card, marginBottom: 14 }}>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Playback speed ({wp.speed.toFixed(2)}×)</div>
+                        <div style={styles.rowDesc}>Lower speed reduces video decode work.</div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.25}
+                        max={2}
+                        step={0.25}
+                        value={wp.speed}
+                        onChange={(e) => void patchWp({ speed: Number(e.target.value) })}
+                        style={{ width: 150, accentColor: effectiveAccent }}
+                      />
+                    </div>
+                    <div style={styles.rowLast}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Mute live wallpaper</div>
+                        <div style={styles.rowDesc}>Recommended to keep audio silent behind desktop icons.</div>
+                      </div>
+                      <Toggle
+                        checked={wp.muted}
+                        onChange={(checked) => void patchWp({ muted: checked })}
+                        label="Mute live wallpaper"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Smart Auto-Pause (0% GPU) */}
+                  <div style={styles.card}>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Pause on fullscreen apps</div>
+                        <div style={styles.rowDesc}>Drops live wallpaper GPU usage to 0% while gaming or watching video.</div>
+                      </div>
+                      <Toggle
+                        checked={wp.pauseOnFullscreen}
+                        onChange={(checked) => void patchWp({ pauseOnFullscreen: checked })}
+                        label="Pause on fullscreen"
+                      />
+                    </div>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Pause on maximized windows</div>
+                        <div style={styles.rowDesc}>Automatically pauses when any normal app window is maximized.</div>
+                      </div>
+                      <Toggle
+                        checked={wp.pauseOnMaximized}
+                        onChange={(checked) => void patchWp({ pauseOnMaximized: checked })}
+                        label="Pause on maximized"
+                      />
+                    </div>
+                    <div style={styles.rowLast}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Pause on battery / saver</div>
+                        <div style={styles.rowDesc}>Saves laptop battery when unplugged or in Battery Saver mode.</div>
+                      </div>
+                      <Toggle
+                        checked={wp.pauseOnBattery}
+                        onChange={(checked) => void patchWp({ pauseOnBattery: checked })}
+                        label="Pause on battery"
+                      />
+                    </div>
+                  </div>
+                </>
+              )
+            })() : tab === 'about' ? (
               <div style={styles.card}>
                 <div style={styles.row}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>

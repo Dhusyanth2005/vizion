@@ -379,6 +379,49 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
   ipcMain.handle('screentime:get',   () => screenTime.getSnapshot())
   ipcMain.handle('screentime:reset', (_e, scope?: 'today' | 'all') => screenTime.reset(scope ?? 'today'))
 
+  // ─── Wallpaper (Static Win32 SPI + Live Video/GIF Progman/WorkerW) ──────────
+  ipcMain.handle('wallpaper:getState',  () => wm.getWallpaperState())
+  ipcMain.handle('wallpaper:getStatus', () => wm.getWallpaperStatus())
+  ipcMain.handle('wallpaper:pick', async (_e, kind: 'image' | 'video') => {
+    const filters = kind === 'video'
+      ? [{ name: 'Live Wallpapers', extensions: ['mp4', 'webm', 'mov', 'mkv', 'gif'] }]
+      : [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp'] }]
+    const res = await dialog.showOpenDialog({
+      properties: ['openFile'],
+      filters,
+    })
+    if (res.canceled || res.filePaths.length === 0) return null
+    const filePath = res.filePaths[0]
+    return {
+      path: filePath,
+      name: basename(filePath),
+      type: kind,
+    }
+  })
+  ipcMain.handle('wallpaper:apply', async (_e, payload: { mode: 'system' | 'image' | 'video'; path?: string }) => {
+    const current = config.get('wallpaper')
+    if (payload.mode === 'system') {
+      config.patch({ wallpaper: { ...current, mode: 'system', path: '' } })
+      wm.destroyWallpaperWindow()
+      return { ok: true, mode: 'system' }
+    }
+    const targetPath = payload.path ?? current.path
+    if (!targetPath) return { ok: false, error: 'No file selected' }
+    if (payload.mode === 'image') {
+      wm.destroyWallpaperWindow()
+      const ok = await native.setStaticWallpaper(targetPath)
+      config.patch({ wallpaper: { ...current, mode: 'image', path: targetPath } })
+      return { ok, mode: 'image' }
+    }
+    config.patch({ wallpaper: { ...current, mode: 'video', path: targetPath } })
+    await wm.syncWallpaper()
+    return { ok: true, mode: 'video' }
+  })
+  ipcMain.handle('wallpaper:sync', async () => {
+    await wm.syncWallpaper()
+    return wm.getWallpaperStatus()
+  })
+
   // ─── Start background push loops ───────────────────────────────────────────
   startMediaPolling(wm)
   startAppsPolling(wm)

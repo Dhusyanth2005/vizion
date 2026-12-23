@@ -5,12 +5,13 @@ use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead, Write};
 use std::mem::size_of;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
 mod controls;
+mod wallpaper;
 mod winrt;
 
 use windows_sys::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
@@ -472,6 +473,9 @@ fn main() {
     let with_winrt = has_flag("--with-winrt");
     let running = Arc::new(AtomicBool::new(true));
     let running_stdin = Arc::clone(&running);
+    // Bitmask: bit 0 = watch enabled, bit 1 = pause fullscreen, bit 2 = pause maximized, bit 3 = pause battery
+    let wp_flags = Arc::new(AtomicU8::new(0));
+    let wp_flags_stdin = Arc::clone(&wp_flags);
     let stdout = Arc::new(Mutex::new(io::stdout()));
     let stdout_stdin = Arc::clone(&stdout);
 
@@ -499,13 +503,32 @@ fn main() {
                         controls::send_win_combo(0x41);
                     } else if t == "WINN:1" || t == "WINN" {
                         controls::send_win_combo(0x4E);
+                    } else if let Some(rest) = t.strip_prefix("WP_WATCH:") {
+                        let parts: Vec<&str> = rest.split(':').collect();
+                        if parts.len() >= 4 {
+                            let mut bits = 0u8;
+                            if parts[0] == "1" { bits |= 1; }
+                            if parts[1] == "1" { bits |= 2; }
+                            if parts[2] == "1" { bits |= 4; }
+                            if parts[3] == "1" { bits |= 8; }
+                            wp_flags_stdin.store(bits, Ordering::SeqCst);
+                        }
                     } else if let Some(q) = t.strip_prefix("Q:") {
                         if let Some((qid, qop)) = q.split_once(':') {
-                            let res = match qop {
-                                "BAT" => Some(controls::get_battery()),
-                                "WIFI" => Some(controls::get_wifi()),
-                                "VOL" => Some(controls::get_volume().to_string()),
-                                _ => None,
+                            let res = if let Some(hwnd_s) = qop.strip_prefix("WP_EMBED:") {
+                                match hwnd_s.trim().parse::<isize>() {
+                                    Ok(h) => Some(wallpaper::embed_wallpaper(h)),
+                                    Err(_) => Some("err:bad_hwnd".to_string()),
+                                }
+                            } else if let Some(wp_path) = qop.strip_prefix("WP_SET:") {
+                                Some(wallpaper::set_static_wallpaper(wp_path))
+                            } else {
+                                match qop {
+                                    "BAT" => Some(controls::get_battery()),
+                                    "WIFI" => Some(controls::get_wifi()),
+                                    "VOL" => Some(controls::get_volume().to_string()),
+                                    _ => None,
+                                }
                             };
                             if let Some(val) = res {
                                 if let Ok(mut out) = stdout_stdin.lock() {
@@ -523,6 +546,8 @@ fn main() {
     });
 
     let mut last_fg: &'static str = "";
+    let mut last_wp_pause: Option<&'static str> = None;
+    let mut wp_was_watching = false;
     let mut last_fg_hwnd: isize = 0;
     let mut last_sig = String::from("__INIT__");
     let mut proc_cache: HashMap<u32, (String, String)> = HashMap::new();
@@ -639,6 +664,32 @@ fn main() {
                     }
                 }
             }
+        }
+
+        let flags = wp_flags.load(Ordering::SeqCst);
+        if (flags & 1) != 0 {
+            if (tick % 3) == 0 || !wp_was_watching {
+                wp_was_watching = true;
+                let reason = wallpaper::check_pause_reason(
+                    self_pid,
+                    (flags & 2) != 0,
+                    (flags & 4) != 0,
+                    (flags & 8) != 0,
+                );
+                if reason != last_wp_pause {
+                    last_wp_pause = reason;
+                    if let Ok(mut out) = stdout.lock() {
+                        match reason {
+                            Some(r) => { let _ = writeln!(out, "WP:PAUSE:{r}"); }
+                            None => { let _ = writeln!(out, "WP:RESUME"); }
+                        }
+                        let _ = out.flush();
+                    }
+                }
+            }
+        } else if wp_was_watching {
+            wp_was_watching = false;
+            last_wp_pause = None;
         }
 
         tick = tick.wrapping_add(1);

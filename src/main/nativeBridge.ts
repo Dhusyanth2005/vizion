@@ -971,6 +971,7 @@ let _win32TbCount = 0
 const _win32FgListeners = new Set<(onDesktop: boolean) => void>()
 const _win32FgHwndListeners = new Set<(hwnd: number) => void>()
 const _win32AppsListeners = new Set<(apps: AppInfo[]) => void>()
+const _wpPauseListeners = new Set<(paused: boolean, reason: string) => void>()
 let _lastFgDesktop: boolean | null = null
 let _lastWin32Apps: AppInfo[] | null = null
 
@@ -1049,6 +1050,11 @@ function attachWin32WatcherStdout(child: ReturnType<typeof spawn>, cleanupTmp = 
           }
           for (const fn of _winrtNotifListeners) { try { fn(notif) } catch { } }
         } catch { /* ignore */ }
+      } else if (line.startsWith('WP:PAUSE:')) {
+        const reason = line.slice(9).trim()
+        for (const fn of _wpPauseListeners) { try { fn(true, reason) } catch { } }
+      } else if (line === 'WP:RESUME') {
+        for (const fn of _wpPauseListeners) { try { fn(false, '') } catch { } }
       } else if (line.startsWith('APPS:')) {
         const json = line.slice(5)
         decodeRunningApps(json, false).then((apps) => {
@@ -3096,6 +3102,92 @@ ConvertTo-Json -InputObject @($list) -Compress -Depth 2
     return () => {
       _winrtNotifListeners.delete(onNotif)
       maybeStopWinRTWatcher()
+    }
+  },
+
+  /**
+   * Embeds a live wallpaper HWND behind desktop icons (Win 11 24H2 Raised Desktop
+   * or classic WorkerW sibling) via viziondeck-helper.exe.
+   */
+  async embedWallpaperWindow(hwnd: number): Promise<string> {
+    ensureWin32Watcher()
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) return 'err:no_helper'
+    const id = String(++_ctrlQueryId)
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        _ctrlPending.delete(id)
+        resolve('err:timeout')
+      }, 4000)
+      _ctrlPending.set(id, { resolve, timer })
+      try {
+        _win32Child!.stdin!.write(`Q:${id}:WP_EMBED:${Math.trunc(hwnd)}\n`)
+      } catch {
+        clearTimeout(timer)
+        _ctrlPending.delete(id)
+        resolve('err:write_failed')
+      }
+    })
+  },
+
+  /**
+   * Applies a static image wallpaper directly via Win32 SystemParametersInfoW (0% RAM/GPU).
+   */
+  async setStaticWallpaper(filePath: string): Promise<boolean> {
+    ensureWin32Watcher()
+    if (_win32UsingHelper && _win32Child?.stdin?.writable) {
+      const id = String(++_ctrlQueryId)
+      const res = await new Promise<string>((resolve) => {
+        const timer = setTimeout(() => {
+          _ctrlPending.delete(id)
+          resolve('err:timeout')
+        }, 1500)
+        _ctrlPending.set(id, { resolve, timer })
+        try {
+          _win32Child!.stdin!.write(`Q:${id}:WP_SET:${filePath}\n`)
+        } catch {
+          clearTimeout(timer)
+          _ctrlPending.delete(id)
+          resolve('err:write_failed')
+        }
+      })
+      if (res === 'ok') return true
+    }
+    // Fallback if helper binary hasn't been rebuilt with WP_SET yet
+    try {
+      const escaped = filePath.replace(/'/g, "''")
+      const out = await runPS(`
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public class WPSet {
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    public static extern bool SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
+}
+'@ -IgnoreWarnings 2>$null
+$ok = [WPSet]::SystemParametersInfo(20, 0, '${escaped}', 3)
+if ($ok) { 'ok' } else { 'err' }
+`, 8000)
+      return out.trim() === 'ok'
+    } catch {
+      return false
+    }
+  },
+
+  /**
+   * Enables or disables zero-overhead auto-pause monitoring in viziondeck-helper.exe.
+   */
+  setWallpaperWatch(enabled: boolean, pauseFs: boolean, pauseMax: boolean, pauseBat: boolean): void {
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) return
+    try {
+      const msg = `WP_WATCH:${enabled ? 1 : 0}:${pauseFs ? 1 : 0}:${pauseMax ? 1 : 0}:${pauseBat ? 1 : 0}\n`
+      _win32Child.stdin.write(msg)
+    } catch { /* ignore */ }
+  },
+
+  watchWallpaperPause(onChange: (paused: boolean, reason: string) => void): () => void {
+    _wpPauseListeners.add(onChange)
+    return () => {
+      _wpPauseListeners.delete(onChange)
     }
   },
 }

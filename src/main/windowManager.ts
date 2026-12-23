@@ -12,6 +12,7 @@ export interface WindowRefs {
   settings: BrowserWindow | null
   launchpad: BrowserWindow | null
   focus: BrowserWindow | null
+  wallpaper: BrowserWindow | null
 }
 
 export class WindowManager {
@@ -21,7 +22,8 @@ export class WindowManager {
     controls: null,
     settings: null,
     launchpad: null,
-    focus: null
+    focus: null,
+    wallpaper: null
   }
 
   private _taskbarAutoHideTimer: ReturnType<typeof setTimeout> | null = null
@@ -45,6 +47,9 @@ export class WindowManager {
   private _launchpadRefreshTimer: ReturnType<typeof setTimeout> | null = null
   private _launchpadDestroyTimer: ReturnType<typeof setTimeout> | null = null
   private _controlsDestroyTimer: ReturnType<typeof setTimeout> | null = null
+  private _wpPaused = false
+  private _wpPauseReason = ''
+  private _stopWpPauseWatch: (() => void) | null = null
 
   constructor(private config: ConfigManager) {}
 
@@ -639,7 +644,8 @@ export class WindowManager {
         preload: join(__dirname, '../preload/settings.js'),
         contextIsolation: true,
         nodeIntegration: false,
-        sandbox: false
+        sandbox: false,
+        webSecurity: false
       }
     })
 
@@ -934,6 +940,147 @@ export class WindowManager {
       this.windows.focus.close()
     }
     this.windows.focus = null
+  }
+
+  getWallpaperState(): { path: string; fit: 'cover' | 'contain' | 'fill'; muted: boolean; volume: number; speed: number; paused: boolean } {
+    const wp = this.config.get('wallpaper')
+    return {
+      path: wp?.path ?? '',
+      fit: wp?.fit ?? 'cover',
+      muted: wp?.muted ?? true,
+      volume: wp?.volume ?? 0,
+      speed: wp?.speed ?? 1,
+      paused: this._wpPaused,
+    }
+  }
+
+  getWallpaperStatus(): { mode: string; paused: boolean; reason: string } {
+    const wp = this.config.get('wallpaper')
+    return {
+      mode: wp?.mode ?? 'system',
+      paused: this._wpPaused,
+      reason: this._wpPauseReason,
+    }
+  }
+
+  private _emitWallpaperStatus(): void {
+    const s = this.windows.settings
+    if (s && !s.isDestroyed()) {
+      s.webContents.send('wallpaper:status', this.getWallpaperStatus())
+    }
+  }
+
+  destroyWallpaperWindow(): void {
+    native.setWallpaperWatch(false, false, false, false)
+    if (this._stopWpPauseWatch) {
+      this._stopWpPauseWatch()
+      this._stopWpPauseWatch = null
+    }
+    this._wpPaused = false
+    this._wpPauseReason = ''
+    const win = this.windows.wallpaper
+    if (win && !win.isDestroyed()) {
+      win.destroy()
+    }
+    this.windows.wallpaper = null
+    this._emitWallpaperStatus()
+  }
+
+  async syncWallpaper(): Promise<void> {
+    const wp = this.config.get('wallpaper')
+    const mode = wp?.mode ?? 'system'
+    const filePath = wp?.path ?? ''
+
+    if (mode !== 'video' || !filePath) {
+      this.destroyWallpaperWindow()
+      return
+    }
+
+    // Update helper auto-pause watcher flags
+    native.setWallpaperWatch(
+      true,
+      wp?.pauseOnFullscreen ?? true,
+      wp?.pauseOnMaximized ?? true,
+      wp?.pauseOnBattery ?? false
+    )
+    if (!this._stopWpPauseWatch) {
+      this._stopWpPauseWatch = native.watchWallpaperPause((paused, reason) => {
+        this._wpPaused = paused
+        this._wpPauseReason = reason
+        const w = this.windows.wallpaper
+        if (w && !w.isDestroyed()) {
+          w.webContents.send('wallpaper:pause', paused)
+        }
+        this._emitWallpaperStatus()
+      })
+    }
+
+    let win = this.windows.wallpaper
+    if (!win || win.isDestroyed()) {
+      const { x, y, width, height } = screen.getPrimaryDisplay().bounds
+      win = new BrowserWindow({
+        x,
+        y,
+        width,
+        height,
+        frame: false,
+        transparent: false,
+        backgroundColor: '#000000',
+        skipTaskbar: true,
+        focusable: false,
+        resizable: false,
+        hasShadow: false,
+        show: false,
+        webPreferences: {
+          preload: join(__dirname, '../preload/wallpaper.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: false,
+          webSecurity: false,
+          backgroundThrottling: false,
+        },
+      })
+      win.removeMenu()
+      win.on('closed', () => { this.windows.wallpaper = null })
+      this.windows.wallpaper = win
+
+      if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+        await win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/wallpaper/index.html`)
+      } else {
+        await win.loadFile(join(__dirname, '../renderer/wallpaper/index.html'))
+      }
+
+      // Embed behind desktop icons using Win32 Progman / WorkerW
+      win.setAlwaysOnTop(false)
+      let embedded = false
+      try {
+        const hwndBuf = win.getNativeWindowHandle()
+        const hwndVal = hwndBuf.length >= 8 ? Number(hwndBuf.readBigUInt64LE(0)) : hwndBuf.readUInt32LE(0)
+        if (hwndVal > 0) {
+          const res = await native.embedWallpaperWindow(hwndVal)
+          console.log('[Wallpaper] embed result:', res)
+          embedded = res.startsWith('ok:')
+        }
+      } catch (err) {
+        console.error('[Wallpaper] embed error:', err)
+      }
+
+      if (!embedded) {
+        // Never leave an un-embedded wallpaper floating above Launchpad/apps
+        this.destroyWallpaperWindow()
+        return
+      }
+
+      if (!win.isDestroyed()) {
+        win.setBounds({ x, y, width, height })
+        win.showInactive()
+      }
+    }
+
+    if (win && !win.isDestroyed()) {
+      win.webContents.send('wallpaper:update', this.getWallpaperState())
+    }
+    this._emitWallpaperStatus()
   }
 
   get(name: keyof WindowRefs): BrowserWindow | null {

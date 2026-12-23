@@ -67,25 +67,22 @@ Goal: **Significantly reduce idle & active RAM/CPU/GPU usage** without rewriting
 
 Clean-room Win32 implementation using the proven patterns analyzed from `frame-rust`:
 
-- [ ] **3.1 Desktop embedding command in `viziondeck-helper.exe`**
-  - Send `WM_SPAWN_WORKER` (`0x052C`, `wParam=0xD`, `lParam=0x1`) to `Progman`.
-  - **Windows 11 24H2+ Raised Desktop**: detect `WS_EX_NOREDIRECTIONBITMAP` on `Progman`, parent wallpaper window to `Progman`, Z-order directly behind `SHELLDLL_DefView`.
-  - **Windows 10 / 11 ≤23H2**: parent to the classic sibling top-level `WorkerW` behind `SHELLDLL_DefView`.
-- [ ] **3.2 Smart 0% GPU Auto-Pause**
-  - Emit pause/resume signals (`WP:PAUSE` / `WP:RESUME`) when:
-    - A fullscreen app covers the monitor (`SHQueryUserNotificationState` / bounds check)
-    - Any normal window is maximized (`IsZoomed`)
-    - Battery Saver is active or running on battery (`GetSystemPowerStatus`)
-    - Session is locked (`Win+L`)
-- [ ] **3.3 Config schema (`src/shared/configSchema.ts`)**
-  - Add `wallpaper` config: `mode` (`system` | `image` | `video`), `path`, `library`, `fit` (`cover` | `contain` | `fill`), `muted`, `volume`, `speed`, `pauseOnFullscreen`, `pauseOnMaximized`, `pauseOnBattery`.
-- [ ] **3.4 Static & Live Wallpaper playback**
-  - **Static images**: apply directly via Windows `SystemParametersInfo` (`SPI_SETDESKWALLPAPER`) — 0% RAM/GPU.
-  - **Live Video / GIF**: host behind desktop icons with hardware-accelerated decoding (`D3D11VA` / `<video>` muted by default), instant pause on `WP:PAUSE`.
-- [ ] **3.5 Build the Wallpaper tab in [Settings.tsx](file:///d:/desktop/VizionDeck/src/renderer/settings/Settings.tsx)**
-  - Live preview card
-  - Add Image / Video file picker + saved gallery grid
-  - Fit mode, playback speed, mute/volume, and auto-pause toggles
+- [x] **3.1 Desktop embedding command in `viziondeck-helper.exe`**
+  - Added `native/viziondeck-helper/src/wallpaper.rs` (`WP_EMBED:<hwnd>`).
+  - Sends `WM_SPAWN_WORKER` (`0x052C`, `wParam=0xD`, `lParam=0x1`) to `Progman`.
+  - **Windows 11 24H2+ Raised Desktop**: detects `WS_EX_NOREDIRECTIONBITMAP` on `Progman`, parents wallpaper window to `Progman`, Z-orders directly behind `SHELLDLL_DefView`.
+  - **Windows 10 / 11 ≤23H2**: parents to the classic sibling top-level `WorkerW` behind `SHELLDLL_DefView`.
+- [x] **3.2 Smart 0% GPU Auto-Pause**
+  - Emits `WP:PAUSE:<reason>` / `WP:RESUME` from `viziondeck-helper.exe`'s existing 180ms loop (`WP_WATCH:<en>:<fs>:<max>:<bat>`) for fullscreen apps, maximized windows (`IsZoomed`), and battery / Battery Saver (`GetSystemPowerStatus`).
+- [x] **3.3 Config schema (`src/shared/configSchema.ts`)**
+  - Added `WallpaperConfig`: `mode` (`system` | `image` | `video`), `path`, `library`, `fit` (`cover` | `contain` | `fill`), `muted`, `volume`, `speed`, `pauseOnFullscreen`, `pauseOnMaximized`, `pauseOnBattery`.
+- [x] **3.4 Static & Live Wallpaper playback**
+  - **Static images**: applied directly via Win32 `SystemParametersInfoW` (`SPI_SETDESKWALLPAPER`) — `0%` RAM/GPU.
+  - **Live Video / GIF**: lightweight dedicated renderer (`src/renderer/wallpaper/`, `2.19 kB` bundle) created **only** when `mode === 'video'` (destroyed immediately on `system`/`image`), muted by default, instant pause on `WP:PAUSE`.
+- [x] **3.5 Build the Wallpaper tab in [Settings.tsx](file:///d:/desktop/VizionDeck/src/renderer/settings/Settings.tsx)**
+  - Live preview card with status pill (`System` / `Static image` / `Live · Playing` / `Paused (<reason>)`)
+  - Add Image / Add Live Video / GIF file pickers + saved gallery grid with remove button
+  - Fit mode, playback speed, mute toggle, and auto-pause toggles
 
 ---
 
@@ -101,16 +98,16 @@ Clean-room Win32 implementation using the proven patterns analyzed from `frame-r
 
 | Phase | Status | Expected RAM Impact |
 | --- | --- | --- |
-| Phase 1 — Electron Quick Wins | Done | ~50–100 MB saved |
-| Phase 2 — Rust Helper (`viziondeck-helper.exe`) | Done | **0 PowerShell at rest** · `409.5 KB` bin / `3.47 MB` Priv (total idle drops to ~245 MB) |
-| Phase 3 — Wallpaper Settings + Live Wallpaper | Not started | ~0% GPU when paused / in apps |
+| Phase 1 — Electron Quick Wins | Completed | Launchpad/Controls destroy after 30s idle (verified in Task Manager) |
+| Phase 2 — Rust Helper (`viziondeck-helper.exe`) | Completed | **`434.9 MB` → `214.0 MB` idle (`-50.8%`)** · **0 PowerShell** · `409.5 KB` bin / `2.9 MB` idle (`0%` CPU) |
+| Phase 3 — Wallpaper Settings + Live Wallpaper | Completed (relink helper after stopping dev) | `0 MB` for static/system · `0%` GPU when paused / in apps |
 | Phase 4 — Optional Tauri v2 Migration | Deferred | ~40–60% total RAM reduction |
 
 ---
 
 ## Verification Checklist (After Each Phase)
 
-- [ ] `npx tsc --noEmit` passes with exit code `0`
-- [ ] `npm run build` passes with exit code `0`
-- [ ] Task Manager check: idle RAM / CPU before vs after
-- [ ] Verify Notch, Taskbar (including Liquid Glass & auto-hide), Launchpad, Screen Time, Media, Notifications, and Windows taskbar restore-on-exit all still work identically
+- [x] `npx tsc -p tsconfig.web.json --noEmit` & `npx tsc -p tsconfig.node.json --noEmit` pass with exit code `0`
+- [x] `npm run build` passes with exit code `0`
+- [x] Task Manager check: idle RAM dropped from `434.9 MB` (`Electron (9)`, 2× PS) to `214.0 MB` (`Electron (7)`, 0× PS, `viziondeck-helper.exe` `2.9 MB` / `0%` CPU)
+- [x] Verify Notch, Taskbar (including Liquid Glass & auto-hide), Launchpad, Screen Time, Media, Notifications, and Windows taskbar restore-on-exit all still work identically

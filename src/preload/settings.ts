@@ -14,4 +14,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('updater:status', fn)
     return () => ipcRenderer.removeListener('updater:status', fn)
   },
+  pickWallpaper: (kind: 'image' | 'video') => ipcRenderer.invoke('wallpaper:pick', kind),
+  applyWallpaper: (payload: { mode: 'system' | 'image' | 'video'; path?: string }) => ipcRenderer.invoke('wallpaper:apply', payload),
+  syncWallpaper: () => ipcRenderer.invoke('wallpaper:sync'),
+  getWallpaperStatus: () => ipcRenderer.invoke('wallpaper:getStatus'),
+  onWallpaperStatus: (cb: (status: { mode: string; paused: boolean; reason: string }) => void) => {
+    const fn = (_e: any, s: any) => cb(s)
+    ipcRenderer.on('wallpaper:status', fn)
+    return () => ipcRenderer.removeListener('wallpaper:status', fn)
+  },
 })

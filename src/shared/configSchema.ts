@@ -147,12 +147,35 @@ export interface LaunchpadConfig {
   look: LaunchpadLook
 }
 
+export type WallpaperMode = 'system' | 'image' | 'video'
+export type WallpaperFit = 'cover' | 'contain' | 'fill'
+
+export interface WallpaperLibraryItem {
+  path: string
+  name: string
+  type: 'image' | 'video'
+}
+
+export interface WallpaperConfig {
+  mode: WallpaperMode
+  path: string
+  library: WallpaperLibraryItem[]
+  fit: WallpaperFit
+  muted: boolean
+  volume: number
+  speed: number
+  pauseOnFullscreen: boolean
+  pauseOnMaximized: boolean
+  pauseOnBattery: boolean
+}
+
 export interface AppConfig {
   taskbar: TaskbarConfig
   island: IslandConfig
   appearance: AppearanceConfig
   notch: NotchConfig
   launchpad: LaunchpadConfig
+  wallpaper: WallpaperConfig
   hideWindowsTaskbar: boolean
   launchAtStartup: boolean
   theme: 'dark' | 'light' | 'auto'
@@ -208,6 +231,18 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   },
   launchpad: {
     look: 'classic',
+  },
+  wallpaper: {
+    mode: 'system',
+    path: '',
+    library: [],
+    fit: 'cover',
+    muted: true,
+    volume: 0,
+    speed: 1,
+    pauseOnFullscreen: true,
+    pauseOnMaximized: true,
+    pauseOnBattery: false,
   },
   hideWindowsTaskbar: true,
   launchAtStartup: false,

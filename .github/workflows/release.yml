@@ -38,25 +38,18 @@ jobs:
       - name: Build Windows installer
         run: npx electron-builder --win --publish never
 
-      - name: Publish release & upload assets
+      - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $ver = (Get-Content package.json | ConvertFrom-Json).version
-          $tag = "${{ github.ref_name }}"
-          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/VizionDeck-Setup-$ver.exe"
-          $notes = "### Download`n- **[VizionDeck-Setup-$ver.exe]($url)** (Windows x64 Installer)"
-          $files = @("dist/VizionDeck-Setup-$ver.exe", "dist/VizionDeck-Setup-$ver.exe.blockmap", "dist/latest.yml") | Where-Object { Test-Path $_ }
-          $exists = $false
-          try {
-            gh release view "$tag" *> $null
-            if ($LASTEXITCODE -eq 0) { $exists = $true }
-          } catch {}
-          if ($exists) {
-            gh release upload "$tag" @files --clobber
-            gh release edit "$tag" --notes "$notes" --latest
-          } else {
-            gh release create "$tag" @files --title "VizionDeck $tag" --notes "$notes" --latest
-          }
+        uses: softprops/action-gh-release@v2
+        with:
+          name: VizionDeck ${{ github.ref_name }}
+          body: |
+            ### VizionDeck ${{ github.ref_name }}
+            Download **`VizionDeck-Setup-0.1.15.exe`** from **Assets** below.
+          files: |
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest.yml
+          draft: false
+          prerelease: false
+          make_latest: 'true'

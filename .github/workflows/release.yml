@@ -35,12 +35,10 @@ jobs:
       - name: Build renderer and main bundles
         run: npm run build
 
-      - name: Build Windows installer & publish to GitHub Releases
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npx electron-builder --win --publish always
+      - name: Build Windows installer
+        run: npx electron-builder --win --publish never
 
-      - name: Add direct download link to release notes
+      - name: Publish release & upload assets
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
@@ -50,4 +48,15 @@ jobs:
           $tag = "${{ github.ref_name }}"
           $url = "https://github.com/${{ github.repository }}/releases/download/$tag/VizionDeck-Setup-$ver.exe"
           $notes = "### Download`n- **[VizionDeck-Setup-$ver.exe]($url)** (Windows x64 Installer)"
-          gh release edit "$tag" --notes "$notes"
+          $files = @("dist/VizionDeck-Setup-$ver.exe", "dist/VizionDeck-Setup-$ver.exe.blockmap", "dist/latest.yml") | Where-Object { Test-Path $_ }
+          $exists = $false
+          try {
+            gh release view "$tag" *> $null
+            if ($LASTEXITCODE -eq 0) { $exists = $true }
+          } catch {}
+          if ($exists) {
+            gh release upload "$tag" @files --clobber
+            gh release edit "$tag" --notes "$notes" --latest
+          } else {
+            gh release create "$tag" @files --title "VizionDeck $tag" --notes "$notes" --latest
+          }

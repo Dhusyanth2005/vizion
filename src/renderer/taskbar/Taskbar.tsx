@@ -251,6 +251,7 @@ export const Taskbar: React.FC = () => {
       setRunningApps(apps)
     })
     api.onPinnedUpdate?.((data: { keys: string[]; meta: Record<string, PinnedMeta> }) => {
+      dockMouseX.set(Infinity)
       if (Array.isArray(data?.keys)) setPinnedExes(data.keys)
       if (data?.meta) setPinnedMeta(data.meta)
     })
@@ -272,15 +273,17 @@ export const Taskbar: React.FC = () => {
   // ── Pin / Unpin ────────────────────────────────────────────────────────
   const handlePin = useCallback(async (exe: string) => {
     const key = exeBase(exe)
+    dockMouseX.set(Infinity)
     await api?.pinApp?.(key)
     setPinnedExes(prev => [...new Set([...prev, key])])
-  }, [api])
+  }, [api, dockMouseX])
 
   const handleUnpin = useCallback(async (keyOrExe: string) => {
     const key = keyOrExe.includes('\\') || keyOrExe.includes('/') ? exeBase(keyOrExe) : keyOrExe.toLowerCase()
+    dockMouseX.set(Infinity)
     await api?.unpinApp?.(key)
     setPinnedExes(prev => prev.filter(p => p !== key))
-  }, [api])
+  }, [api, dockMouseX])
 
   // ── Launch / focus ─────────────────────────────────────────────────────
   const handleLaunch = useCallback((app: AppInfo) => {
@@ -422,7 +425,7 @@ export const Taskbar: React.FC = () => {
         <AnimatePresence>
           {displayApps.map((app) => (
             <AppIcon
-              key={app.pinKey || exeBase(app.exe) || app.hwnd}
+              key={`${app.pinKey || exeBase(app.exe) || app.hwnd}:${app.isPinned ? 'p' : 'r'}`}
               app={app}
               running={isRunning(app)}
               mouseX={dockMouseX}

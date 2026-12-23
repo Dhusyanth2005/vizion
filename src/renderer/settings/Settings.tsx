@@ -1597,6 +1597,10 @@ export const Settings: React.FC = () => {
                 const n = p.replace(/\\/g, '/')
                 return n.startsWith('/') ? `file://${encodeURI(n)}` : `file:///${encodeURI(n)}`
               }
+              const imageLibrary = wp.library.filter((item) => item.type === 'image')
+              const liveLibrary = wp.library.filter((item) => item.type === 'video')
+              const liveEnabled = wp.mode === 'video'
+
               const patchWp = async (partial: Partial<typeof wp>) => {
                 patchConfig({ wallpaper: partial })
                 setTimeout(() => { void api?.syncWallpaper?.() }, 40)
@@ -1613,6 +1617,24 @@ export const Settings: React.FC = () => {
                 patchConfig({ wallpaper: { mode, path: path ?? '' } })
                 await api?.applyWallpaper?.({ mode, path })
               }
+              const toggleLive = async (checked: boolean) => {
+                if (checked) {
+                  const target = liveLibrary.find((i) => i.path === wp.path)?.path ?? liveLibrary[0]?.path ?? ''
+                  if (target) {
+                    await applyItem('video', target)
+                  } else {
+                    // Switch to video mode so upload section opens cleanly
+                    patchConfig({ wallpaper: { mode: 'video', path: '' } })
+                  }
+                } else {
+                  const fallbackImg = imageLibrary[0]?.path ?? ''
+                  if (fallbackImg) {
+                    await applyItem('image', fallbackImg)
+                  } else {
+                    await applyItem('system', '')
+                  }
+                }
+              }
               const removeItem = (path: string) => {
                 const nextLib = wp.library.filter((item) => item.path !== path)
                 patchConfig({ wallpaper: { library: nextLib } })
@@ -1620,117 +1642,156 @@ export const Settings: React.FC = () => {
                   void applyItem('system', '')
                 }
               }
-              const statusText =
-                wp.mode === 'system'
-                  ? 'System default · 0% GPU'
-                  : wp.mode === 'image'
-                    ? 'Static image · 0% RAM / GPU'
-                    : wpStatus.paused
-                      ? `Paused (${wpStatus.reason || 'auto'}) · 0% GPU`
-                      : 'Live wallpaper · Playing'
+              const renderLibraryGrid = (items: typeof wp.library, emptyText: string) => {
+                if (items.length === 0) {
+                  return (
+                    <div style={{ fontSize: 12, color: 'var(--ln-sub, rgba(255,255,255,0.48))', padding: '6px 2px 2px' }}>
+                      {emptyText}
+                    </div>
+                  )
+                }
+                return (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 10 }}>
+                    {items.map((item) => {
+                      const active = wp.mode === item.type && wp.path === item.path
+                      return (
+                        <div
+                          key={item.path}
+                          onClick={() => void applyItem(item.type, item.path)}
+                          style={{
+                            position: 'relative',
+                            borderRadius: 10,
+                            overflow: 'hidden',
+                            height: 88,
+                            cursor: 'pointer',
+                            border: active ? `2px solid ${effectiveAccent}` : '1px solid rgba(255,255,255,0.12)',
+                            background: '#09090d',
+                          }}
+                          title={item.name}
+                        >
+                          {item.type === 'video' && !/\.gif$/i.test(item.path) ? (
+                            <video src={`${toFileUrl(item.path)}#t=0.5`} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          ) : (
+                            <img src={toFileUrl(item.path)} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          )}
+                          <div
+                            style={{
+                              position: 'absolute',
+                              inset: 'auto 0 0 0',
+                              padding: '3px 6px',
+                              fontSize: 10.5,
+                              color: '#fff',
+                              background: 'linear-gradient(transparent, rgba(0,0,0,0.8))',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {item.type === 'video' ? 'LIVE · ' : ''}{item.name}
+                          </div>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${item.name}`}
+                            onClick={(e) => { e.stopPropagation(); removeItem(item.path) }}
+                            style={{
+                              position: 'absolute',
+                              top: 4,
+                              right: 4,
+                              width: 20,
+                              height: 20,
+                              borderRadius: 999,
+                              border: 'none',
+                              background: 'rgba(0,0,0,0.65)',
+                              color: '#fff',
+                              display: 'grid',
+                              placeItems: 'center',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <X size={11} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              }
+
+              const liveStatusText = !liveEnabled
+                ? 'Off · 0% RAM / GPU'
+                : !wp.path
+                  ? 'Upload a video or GIF below to start.'
+                  : wpStatus.paused
+                    ? `Paused (${wpStatus.reason || 'auto'}) · 0% GPU`
+                    : 'Playing behind desktop icons'
 
               return (
                 <>
-                  {/* Actions card */}
+                  {/* Section 1: Wallpaper Images */}
                   <div style={{ ...styles.card, marginBottom: 14 }}>
-                    <div style={styles.rowLast}>
+                    <div style={imageLibrary.length > 0 ? styles.row : styles.rowLast}>
                       <div style={styles.rowText}>
-                        <div style={styles.rowLabel}>Desktop wallpaper</div>
-                        <div style={styles.rowDesc}>{statusText}</div>
+                        <div style={styles.rowLabel}>Wallpaper images</div>
+                        <div style={styles.rowDesc}>Static images apply directly via Windows (0% RAM / GPU).</div>
                       </div>
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                         <button type="button" style={styles.updateActionBtn} onClick={() => void addWallpaper('image')}>
-                          + Add Image
+                          Upload Image
                         </button>
-                        <button
-                          type="button"
-                          style={{ ...styles.updateActionBtn, background: effectiveAccent, color: '#111115', borderColor: effectiveAccent }}
-                          onClick={() => void addWallpaper('video')}
-                        >
-                          + Add Live Video / GIF
-                        </button>
-                        {wp.mode !== 'system' && (
+                        {wp.mode === 'image' && (
                           <button type="button" style={styles.updateActionBtn} onClick={() => void applyItem('system', '')}>
-                            Reset to System
+                            Reset
                           </button>
                         )}
                       </div>
                     </div>
+                    <div style={{ padding: '12px 16px 14px', borderTop: '1px solid var(--ln-border, rgba(255,255,255,0.07))' }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, opacity: 0.78 }}>Image Library</div>
+                      {renderLibraryGrid(imageLibrary, 'No wallpaper images uploaded yet.')}
+                    </div>
                   </div>
 
-                  {/* Saved library */}
-                  {wp.library.length > 0 && (
-                    <div style={{ ...styles.card, padding: 14, marginBottom: 14 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Library</div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 10 }}>
-                        {wp.library.map((item) => {
-                          const active = wp.mode === item.type && wp.path === item.path
-                          return (
-                            <div
-                              key={item.path}
-                              onClick={() => void applyItem(item.type, item.path)}
-                              style={{
-                                position: 'relative',
-                                borderRadius: 10,
-                                overflow: 'hidden',
-                                height: 88,
-                                cursor: 'pointer',
-                                border: active ? `2px solid ${effectiveAccent}` : '1px solid rgba(255,255,255,0.12)',
-                                background: '#09090d',
-                              }}
-                              title={item.name}
-                            >
-                              {item.type === 'video' && !/\.gif$/i.test(item.path) ? (
-                                <video src={`${toFileUrl(item.path)}#t=0.5`} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              ) : (
-                                <img src={toFileUrl(item.path)} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                              )}
-                              <div
-                                style={{
-                                  position: 'absolute',
-                                  inset: 'auto 0 0 0',
-                                  padding: '3px 6px',
-                                  fontSize: 10.5,
-                                  color: '#fff',
-                                  background: 'linear-gradient(transparent, rgba(0,0,0,0.8))',
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                }}
-                              >
-                                {item.type === 'video' ? 'LIVE · ' : ''}{item.name}
-                              </div>
-                              <button
-                                type="button"
-                                aria-label={`Remove ${item.name}`}
-                                onClick={(e) => { e.stopPropagation(); removeItem(item.path) }}
-                                style={{
-                                  position: 'absolute',
-                                  top: 4,
-                                  right: 4,
-                                  width: 20,
-                                  height: 20,
-                                  borderRadius: 999,
-                                  border: 'none',
-                                  background: 'rgba(0,0,0,0.65)',
-                                  color: '#fff',
-                                  display: 'grid',
-                                  placeItems: 'center',
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                <X size={11} />
-                              </button>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Playback */}
+                  {/* Section 2: Live Wallpaper Toggle + Separate Library */}
                   <div style={{ ...styles.card, marginBottom: 14 }}>
-                    <div style={styles.row}>
+                    <div style={liveEnabled ? styles.row : styles.rowLast}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Show live wallpaper</div>
+                        <div style={styles.rowDesc}>{liveStatusText}</div>
+                      </div>
+                      <Toggle
+                        checked={liveEnabled}
+                        onChange={(checked) => void toggleLive(checked)}
+                        label="Show live wallpaper"
+                      />
+                    </div>
+                    {liveEnabled && (
+                      <>
+                        <div style={styles.row}>
+                          <div style={styles.rowText}>
+                            <div style={styles.rowLabel}>Live wallpaper</div>
+                            <div style={styles.rowDesc}>Supports MP4, WebM, MOV, MKV, and GIF.</div>
+                          </div>
+                          <button
+                            type="button"
+                            style={{ ...styles.updateActionBtn, background: effectiveAccent, color: '#111115', borderColor: effectiveAccent }}
+                            onClick={() => void addWallpaper('video')}
+                          >
+                            Upload Live Wallpaper
+                          </button>
+                        </div>
+                        <div style={{ padding: '12px 16px 14px' }}>
+                          <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 8, opacity: 0.78 }}>Live Wallpaper Library</div>
+                          {renderLibraryGrid(liveLibrary, 'No live wallpapers uploaded yet.')}
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Playback & Auto-Pause (shown when live wallpaper is on) */}
+                  {liveEnabled && (
+                    <>
+                      <div style={{ ...styles.card, marginBottom: 14 }}>
+                        <div style={styles.row}>
                       <div style={styles.rowText}>
                         <div style={styles.rowLabel}>Playback speed ({wp.speed.toFixed(2)}×)</div>
                         <div style={styles.rowDesc}>Lower speed reduces video decode work.</div>
@@ -1794,6 +1855,8 @@ export const Settings: React.FC = () => {
                       />
                     </div>
                   </div>
+                    </>
+                  )}
                 </>
               )
             })() : tab === 'about' ? (

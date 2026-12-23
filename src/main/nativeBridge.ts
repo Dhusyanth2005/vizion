@@ -3190,6 +3190,38 @@ if ($ok) { 'ok' } else { 'err' }
       _wpPauseListeners.delete(onChange)
     }
   },
+
+  playNativeLiveWallpaper(filePath: string, muted: boolean, speed: number): boolean {
+    ensureWin32Watcher()
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) return false
+    try {
+      _win32Child.stdin.write(`WP_PLAY:${muted ? 1 : 0}:${speed}:${filePath}\n`)
+      return true
+    } catch {
+      return false
+    }
+  },
+
+  stopNativeLiveWallpaper(): void {
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) return
+    try {
+      _win32Child.stdin.write('WP_STOP\n')
+    } catch { /* ignore */ }
+  },
+
+  setNativeLiveWallpaperMuted(muted: boolean): void {
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) return
+    try {
+      _win32Child.stdin.write(`WP_MUTE:${muted ? 1 : 0}\n`)
+    } catch { /* ignore */ }
+  },
+
+  setNativeLiveWallpaperSpeed(speed: number): void {
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) return
+    try {
+      _win32Child.stdin.write(`WP_SPEED:${speed}\n`)
+    } catch { /* ignore */ }
+  },
 }
 
 // ── Send a virtual media key (fire-and-forget) ────────────────────────────────

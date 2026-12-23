@@ -403,6 +403,7 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
     if (payload.mode === 'system') {
       config.patch({ wallpaper: { ...current, mode: 'system', path: '' } })
       wm.destroyWallpaperWindow()
+      wm.refreshGlassBackdrops(300)
       return { ok: true, mode: 'system' }
     }
     const targetPath = payload.path ?? current.path
@@ -411,10 +412,12 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
       wm.destroyWallpaperWindow()
       const ok = await native.setStaticWallpaper(targetPath)
       config.patch({ wallpaper: { ...current, mode: 'image', path: targetPath } })
+      wm.refreshGlassBackdrops(300)
       return { ok, mode: 'image' }
     }
     config.patch({ wallpaper: { ...current, mode: 'video', path: targetPath } })
     await wm.syncWallpaper()
+    wm.refreshGlassBackdrops(500)
     return { ok: true, mode: 'video' }
   })
   ipcMain.handle('wallpaper:sync', async () => {

@@ -11,6 +11,7 @@ use std::thread;
 use std::time::Duration;
 
 mod controls;
+mod mf_player;
 mod wallpaper;
 mod winrt;
 
@@ -491,10 +492,28 @@ fn main() {
                 Ok(cmd) => {
                     let t = cmd.trim();
                     if t == "quit" {
+                        mf_player::send(mf_player::MfCmd::Stop);
                         running_stdin.store(false, Ordering::SeqCst);
                         break;
                     } else if t == "restore-taskbar" {
                         restore_all_trays();
+                    } else if t == "WP_STOP" {
+                        mf_player::send(mf_player::MfCmd::Stop);
+                    } else if let Some(rest) = t.strip_prefix("WP_MUTE:") {
+                        mf_player::send(mf_player::MfCmd::SetMuted(rest.trim() == "1"));
+                    } else if let Some(rest) = t.strip_prefix("WP_SPEED:") {
+                        if let Ok(s) = rest.trim().parse::<f64>() {
+                            mf_player::send(mf_player::MfCmd::SetSpeed(s));
+                        }
+                    } else if let Some(rest) = t.strip_prefix("WP_PLAY:") {
+                        // Format: WP_PLAY:<0|1>:<speed>:<path>
+                        let parts: Vec<&str> = rest.splitn(3, ':').collect();
+                        if parts.len() == 3 {
+                            let muted = parts[0] == "1";
+                            let speed = parts[1].parse::<f64>().unwrap_or(1.0);
+                            let path = parts[2].to_string();
+                            mf_player::send(mf_player::MfCmd::Play { path, muted, speed });
+                        }
                     } else if let Some(rest) = t.strip_prefix("VOL:") {
                         if let Ok(pct) = rest.parse::<i32>() {
                             controls::set_volume(pct);
@@ -678,6 +697,7 @@ fn main() {
                 );
                 if reason != last_wp_pause {
                     last_wp_pause = reason;
+                    mf_player::send(mf_player::MfCmd::SetPaused(reason.is_some()));
                     if let Ok(mut out) = stdout.lock() {
                         match reason {
                             Some(r) => { let _ = writeln!(out, "WP:PAUSE:{r}"); }

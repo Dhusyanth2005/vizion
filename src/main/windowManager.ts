@@ -49,6 +49,7 @@ export class WindowManager {
   private _controlsDestroyTimer: ReturnType<typeof setTimeout> | null = null
   private _wpPaused = false
   private _wpPauseReason = ''
+  private _wpNativePath = ''
   private _stopWpPauseWatch: (() => void) | null = null
 
   constructor(private config: ConfigManager) {}
@@ -971,6 +972,7 @@ export class WindowManager {
   }
 
   destroyWallpaperWindow(): void {
+    native.stopNativeLiveWallpaper()
     native.setWallpaperWatch(false, false, false, false)
     if (this._stopWpPauseWatch) {
       this._stopWpPauseWatch()
@@ -978,6 +980,7 @@ export class WindowManager {
     }
     this._wpPaused = false
     this._wpPauseReason = ''
+    this._wpNativePath = ''
     const win = this.windows.wallpaper
     if (win && !win.isDestroyed()) {
       win.destroy()
@@ -1014,6 +1017,34 @@ export class WindowManager {
         this._emitWallpaperStatus()
       })
     }
+
+    // For video files (non-GIF), play natively via Windows Media Foundation in viziondeck-helper.exe!
+    // Zero Electron BrowserWindow, zero Chromium GPU memory leak!
+    const isGif = /\.gif$/i.test(filePath)
+    if (!isGif) {
+      const oldWin = this.windows.wallpaper
+      if (oldWin && !oldWin.isDestroyed()) {
+        oldWin.destroy()
+        this.windows.wallpaper = null
+      }
+      if (this._wpNativePath !== filePath) {
+        const started = native.playNativeLiveWallpaper(filePath, wp?.muted ?? true, wp?.speed ?? 1)
+        if (started) {
+          this._wpNativePath = filePath
+          this._emitWallpaperStatus()
+          return
+        }
+      } else {
+        native.setNativeLiveWallpaperMuted(wp?.muted ?? true)
+        native.setNativeLiveWallpaperSpeed(wp?.speed ?? 1)
+        this._emitWallpaperStatus()
+        return
+      }
+    }
+
+    // GIF fallback (or if helper unavailable) uses lightweight Electron window
+    native.stopNativeLiveWallpaper()
+    this._wpNativePath = ''
 
     let win = this.windows.wallpaper
     if (!win || win.isDestroyed()) {
@@ -1081,6 +1112,27 @@ export class WindowManager {
       win.webContents.send('wallpaper:update', this.getWallpaperState())
     }
     this._emitWallpaperStatus()
+  }
+
+  refreshGlassBackdrops(delayMs = 350): void {
+    setTimeout(() => {
+      const island = this.windows.island
+      if (island && !island.isDestroyed() && this._islandVisible) {
+        island.setOpacity(0)
+        island.webContents.send('backdrop:wallpaper', null)
+        setTimeout(() => {
+          if (island.isDestroyed() || !this._islandVisible) return
+          void captureScreenBackdropForWindow(island, 250).finally(() => {
+            if (island.isDestroyed() || !this._islandVisible) return
+            island.setOpacity(1)
+          })
+        }, 30)
+      }
+      const tb = this.windows.taskbar
+      if (tb && !tb.isDestroyed() && this._taskbarVisible) {
+        this._refreshTaskbarBackdrop(0)
+      }
+    }, delayMs)
   }
 
   get(name: keyof WindowRefs): BrowserWindow | null {

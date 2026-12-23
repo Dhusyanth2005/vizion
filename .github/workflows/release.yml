@@ -45,7 +45,7 @@ jobs:
           name: VizionDeck ${{ github.ref_name }}
           body: |
             ### VizionDeck ${{ github.ref_name }}
-            Download **`VizionDeck-Setup-0.1.15.exe`** from **Assets** below.
+            Download **`VizionDeck-Setup-*.exe`** from **Assets** below.
           files: |
             dist/*.exe
             dist/*.blockmap

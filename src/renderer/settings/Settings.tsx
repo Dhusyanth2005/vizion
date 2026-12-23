@@ -19,6 +19,7 @@ import {
   Dock,
   Rocket,
   Blocks,
+  LayoutGrid,
   Image as ImageIcon,
   Info,
   Search,

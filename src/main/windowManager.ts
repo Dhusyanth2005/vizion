@@ -43,6 +43,8 @@ export class WindowManager {
   private _launchpadLastBlurAt = 0
   private _launchpadOpenedAt = 0
   private _launchpadRefreshTimer: ReturnType<typeof setTimeout> | null = null
+  private _launchpadDestroyTimer: ReturnType<typeof setTimeout> | null = null
+  private _controlsDestroyTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(private config: ConfigManager) {}
 
@@ -587,7 +589,23 @@ export class WindowManager {
       win.loadFile(join(__dirname, '../renderer/controls/index.html'))
     }
 
-    win.on('blur', () => win.hide())
+    win.on('blur', () => {
+      win.hide()
+      if (this._controlsDestroyTimer) clearTimeout(this._controlsDestroyTimer)
+      this._controlsDestroyTimer = setTimeout(() => {
+        this._controlsDestroyTimer = null
+        if (!win.isDestroyed() && !win.isVisible()) {
+          win.destroy()
+        }
+      }, 30_000)
+    })
+    win.on('closed', () => {
+      if (this._controlsDestroyTimer) {
+        clearTimeout(this._controlsDestroyTimer)
+        this._controlsDestroyTimer = null
+      }
+      this.windows.controls = null
+    })
 
     this.windows.controls = win
     return win
@@ -702,6 +720,10 @@ export class WindowManager {
   }
 
   async toggleLaunchpad(): Promise<void> {
+    if (this._launchpadDestroyTimer) {
+      clearTimeout(this._launchpadDestroyTimer)
+      this._launchpadDestroyTimer = null
+    }
     const isNew = !this.windows.launchpad || this.windows.launchpad.isDestroyed()
     const win = await this.createLaunchpadWindow()
     if (this._launchpadVisible) {
@@ -781,14 +803,32 @@ export class WindowManager {
       win.setPosition(-32000, -32000)
       win.webContents.send('launchpad:closed')
       win.webContents.send('backdrop:wallpaper', null)
+      if (this._launchpadDestroyTimer) clearTimeout(this._launchpadDestroyTimer)
+      this._launchpadDestroyTimer = setTimeout(() => {
+        this._launchpadDestroyTimer = null
+        if (!this._launchpadVisible && !win.isDestroyed()) {
+          win.destroy()
+        }
+      }, 30_000)
     }
   }
 
   toggleControls(): void {
+    if (this._controlsDestroyTimer) {
+      clearTimeout(this._controlsDestroyTimer)
+      this._controlsDestroyTimer = null
+    }
     if (!this.windows.controls || this.windows.controls.isDestroyed()) {
       this.createControlsWindow().then(win => win.show())
     } else if (this.windows.controls.isVisible()) {
       this.windows.controls.hide()
+      this._controlsDestroyTimer = setTimeout(() => {
+        this._controlsDestroyTimer = null
+        const c = this.windows.controls
+        if (c && !c.isDestroyed() && !c.isVisible()) {
+          c.destroy()
+        }
+      }, 30_000)
     } else {
       this.windows.controls.show()
     }

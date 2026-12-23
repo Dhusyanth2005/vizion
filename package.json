@@ -66,6 +66,12 @@
       "out/**/*",
       "resources/**/*",
       "native/prebuilt/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "native/viziondeck-helper/target/release/viziondeck-helper.exe",
+        "to": "viziondeck-helper.exe"
+      }
     ]
   }
 }

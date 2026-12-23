@@ -26,6 +26,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Rust helper (viziondeck-helper.exe)
+        run: cargo build --release --manifest-path native/viziondeck-helper/Cargo.toml
+
       - name: Build renderer and main bundles
         run: npm run build
 

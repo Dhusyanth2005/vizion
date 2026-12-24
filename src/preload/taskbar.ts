@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     name: string
     pinKey: string
     hwnd: number
+    exe?: string
+    icon?: string
     appId?: string
     running: boolean
     isPinned: boolean

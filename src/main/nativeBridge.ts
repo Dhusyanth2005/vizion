@@ -835,7 +835,7 @@ function tryAddon(): any {
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export interface AppInfo { pid: number; hwnd: number; title: string; exe: string; icon: string }
+export interface AppInfo { pid: number; hwnd: number; title: string; exe: string; icon: string; aumid?: string }
 export interface InstalledApp { name: string; appId: string; exe: string; icon: string }
 export interface MediaInfo { title: string; artist: string; album: string; albumArt: string | null; isPlaying: boolean; duration: number; position: number }
 export interface BatteryInfo { percentage: number; isCharging: boolean; timeRemaining: number }
@@ -861,6 +861,7 @@ async function decodeRunningApps(trimmed: string, logCount = false): Promise<App
       hwnd: Number(a.hwnd ?? 0),
       title: a.title ? Buffer.from(String(a.title), 'base64').toString('utf8') : '',
       exe: a.exe ? Buffer.from(String(a.exe), 'base64').toString('utf8') : '',
+      aumid: a.aumid ? Buffer.from(String(a.aumid), 'base64').toString('utf8') : '',
       winIcon: a.icon ? String(a.icon) : '',
     }))
     .filter(a => a.pid > 0 && a.hwnd > 0)
@@ -893,6 +894,7 @@ async function decodeRunningApps(trimmed: string, logCount = false): Promise<App
         hwnd: item.hwnd,             // visible ApplicationFrameWindow HWND
         title: item.title,
         exe: decoded[matchIdx].exe, // real app exe for icon
+        aumid: item.aumid || decoded[matchIdx].aumid,
         winIcon: decoded[matchIdx].winIcon || item.winIcon
       })
     } else {
@@ -911,6 +913,7 @@ async function decodeRunningApps(trimmed: string, logCount = false): Promise<App
     hwnd: a.hwnd,
     title: a.title,
     exe: a.exe,
+    aumid: a.aumid || undefined,
     icon: a.winIcon || await getElectronIcon(a.exe)
   })))
   if (logCount) {
@@ -1851,6 +1854,9 @@ while (\$h -ne [IntPtr]::Zero) {
 
   // ── Running windows with real icons (EnumWindows) ───────────────────────
   async getRunningApps(): Promise<AppInfo[]> {
+    if (_lastWin32Apps !== null) return _lastWin32Apps
+    ensureWin32Watcher()
+    if (_win32Child) return []
     const script = `
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'

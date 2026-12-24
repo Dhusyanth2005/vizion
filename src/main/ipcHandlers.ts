@@ -131,6 +131,10 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
     broadcastPinned()
   })
   ipcMain.handle('taskbar:launchInstalled', (_e, appId: string) => {
+    if (appId && /\.exe$/i.test(appId.trim())) {
+      void shell.openPath(appId.trim())
+      return
+    }
     native.launchInstalledApp(appId)
   })
 
@@ -138,6 +142,8 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
     name: string
     pinKey: string
     hwnd: number
+    exe?: string
+    icon?: string
     appId?: string
     running: boolean
     isPinned: boolean
@@ -156,7 +162,13 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
     } else if (payload.appId) {
       items.push({
         label: 'Open',
-        click: () => { native.launchInstalledApp(payload.appId!) }
+        click: () => {
+          if (/\.exe$/i.test(payload.appId!.trim())) {
+            void shell.openPath(payload.appId!.trim())
+          } else {
+            native.launchInstalledApp(payload.appId!)
+          }
+        }
       })
     }
     if (payload.isPinned) {
@@ -181,6 +193,17 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
           const key = payload.pinKey
           const pinned: string[] = (config.get('pinnedApps' as any) as string[]) ?? []
           if (!pinned.includes(key)) config.set('pinnedApps' as any, [...pinned, key])
+          const meta = (config.get('pinnedAppMeta' as any) as Record<string, any>) ?? {}
+          const existing = meta[key] ?? {}
+          const nextAppId = payload.appId || existing.appId || (payload.exe && /\.exe$/i.test(payload.exe) ? payload.exe : '')
+          const nextIcon = payload.icon || existing.icon || ''
+          const nextName = payload.name || existing.name || key
+          if (nextAppId || nextIcon || !existing.name) {
+            config.set('pinnedAppMeta' as any, {
+              ...meta,
+              [key]: { name: nextName, appId: nextAppId, icon: nextIcon }
+            })
+          }
           broadcastPinned()
         }
       })

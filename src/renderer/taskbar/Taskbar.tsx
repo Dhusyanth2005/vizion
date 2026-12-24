@@ -17,7 +17,9 @@ export interface AppInfo {
   title: string
   exe: string
   icon: string        // base64 PNG from Win32
+  aumid?: string      // Windows AppUserModelID (separates PWAs & browser profiles)
   appId?: string      // Launchpad AppID for launching when not running
+  displayName?: string // friendly name (from pinnedAppMeta)
   isPinned?: boolean  // merged in renderer
   pinKey?: string     // exact key stored in pinnedApps / pinnedAppMeta
 }
@@ -185,11 +187,55 @@ export const Taskbar: React.FC = () => {
     const seen = new Map<string, AppInfo>()
     const matchedPinned = new Set<string>()
 
-    for (const app of raw) {
-      let key = exeBase(app.exe) || `hwnd_${app.hwnd}`
+    const isProfileAumid = (a: AppInfo) => {
+      const al = (a.aumid || '').toLowerCase()
+      return !al.includes('_crx_') && (al.includes('profile') || al.includes('user_data') || al.includes('userdata'))
+    }
+    const ordered = [...raw].sort((a, b) => {
+      const pa = isProfileAumid(a) ? 1 : 0
+      const pb = isProfileAumid(b) ? 1 : 0
+      if (pa !== pb) return pa - pb
+      return (a.aumid || '').localeCompare(b.aumid || '')
+    })
+
+    for (const app of ordered) {
+      const base = exeBase(app.exe)
+      const aumidLow = (app.aumid || '').toLowerCase()
+      const isSharedBrowser = /^(chrome|chrome_proxy|msedge|msedge_proxy|brave|brave_proxy|firefox|opera|vivaldi|arc|chromium|zen)$/.test(base)
+      const isPwa = isSharedBrowser && aumidLow.includes('_crx_')
+      const isSeparatePwaOrProfile =
+        isSharedBrowser &&
+        !!aumidLow &&
+        (isPwa || aumidLow.includes('profile') || aumidLow.includes('user_data') || aumidLow.includes('userdata'))
+
+      let key = isSeparatePwaOrProfile
+        ? `aumid:${aumidLow}`
+        : (base || `hwnd_${app.hwnd}`)
+
+      // If this is a browser profile window (not a PWA) and the browser's base key is pinned
+      // and not yet claimed by a primary window, let the first profile occupy the pinned slot
+      // so we don't show an extra duplicate closed Chrome icon.
+      if (isSeparatePwaOrProfile && !isPwa && pinned.includes(base) && !matchedPinned.has(base)) {
+        key = base
+      }
+
+      // Match ONLY a running PWA/shortcut window (_crx_) to its pinned Launchpad shortcut by app name.
+      // Never match browser profile windows (e.g. Chrome.UserData.Profile3) to "Google Chrome",
+      // otherwise all profiles collapse back into the single pinned Chrome icon.
+      if (isPwa && !pinned.includes(key)) {
+        const tLow = (app.title || '').toLowerCase()
+        const found = pinned.find(pk => {
+          const m = meta[pk]
+          if (!m?.name) return false
+          const mLow = m.name.toLowerCase()
+          return mLow !== base && (tLow === mLow || tLow.startsWith(mLow + ' ') || tLow.startsWith(mLow + '-') || tLow.includes(' - ' + mLow) || tLow.includes(' ' + mLow))
+        })
+        if (found) key = found
+      }
+
       // Only match running UWP container windows (ApplicationFrameHost) by title to a pinned app name,
       // so browser tabs containing e.g. "Netflix" never swallow the pinned Netflix icon.
-      if (!pinned.includes(key) && key === 'applicationframehost.exe') {
+      if (!pinned.includes(key) && key === 'applicationframehost') {
         const tLow = (app.title || '').toLowerCase()
         const found = pinned.find(pk => {
           const m = meta[pk]
@@ -203,6 +249,7 @@ export const Taskbar: React.FC = () => {
           ...app,
           icon: app.icon || meta[key]?.icon || '',
           appId: meta[key]?.appId,
+          displayName: meta[key]?.name,
           isPinned: pinned.includes(key),
           pinKey: key,
         })
@@ -218,6 +265,7 @@ export const Taskbar: React.FC = () => {
           exe: exeKey,
           icon: m?.icon || '',
           appId: m?.appId,
+          displayName: m?.name,
           isPinned: true,
           pinKey: exeKey,
         })
@@ -226,7 +274,9 @@ export const Taskbar: React.FC = () => {
     return [...seen.values()].sort((a, b) => {
       if (a.isPinned && !b.isPinned) return -1
       if (!a.isPinned && b.isPinned) return 1
-      return a.title.localeCompare(b.title)
+      const nameA = (meta[a.pinKey || '']?.name || exeBase(a.exe) || a.title).toLowerCase()
+      const nameB = (meta[b.pinKey || '']?.name || exeBase(b.exe) || b.title).toLowerCase()
+      return nameA.localeCompare(nameB)
     })
   }, [])
 
@@ -240,7 +290,7 @@ export const Taskbar: React.FC = () => {
   useEffect(() => {
     if (!api?.getApps) return
     api.getApps().then((apps: AppInfo[]) => {
-      setRunningApps(apps)
+      if (Array.isArray(apps) && apps.length > 0) setRunningApps(apps)
     })
   }, [api])
 
@@ -296,6 +346,17 @@ export const Taskbar: React.FC = () => {
     () => mergeApps(runningApps, pinnedExes, pinnedMeta),
     [runningApps, pinnedExes, pinnedMeta, mergeApps]
   )
+  const displayOrderSig = useMemo(
+    () => displayApps.map(a => `${a.pinKey || exeBase(a.exe) || a.hwnd}:${a.isPinned ? 'p' : 'r'}`).join('|'),
+    [displayApps]
+  )
+  const prevOrderSigRef = useRef(displayOrderSig)
+  useEffect(() => {
+    if (prevOrderSigRef.current !== displayOrderSig) {
+      prevOrderSigRef.current = displayOrderSig
+      dockMouseX.set(Infinity)
+    }
+  }, [displayOrderSig, dockMouseX])
   const isRunning = (app: AppInfo) => app.pid > 0
 
   return (

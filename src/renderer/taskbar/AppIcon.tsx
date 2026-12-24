@@ -107,7 +107,11 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
     return 32 + 14 * t
   })
   const size = useSpring(sizeTransform, { mass: 0.1, stiffness: 200, damping: 18 })
-  const displayName = exeBase(app.exe) || app.title
+  const base = exeBase(app.exe)
+  const isProxyOrPwa =
+    /^(chrome|msedge|brave)_proxy$/i.test(base) ||
+    !!app.aumid?.toLowerCase().includes('_crx_')
+  const displayName = app.displayName || (isProxyOrPwa ? app.title : base) || app.title
 
   // Close context menu on outside click
   useEffect(() => {
@@ -130,6 +134,8 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
         name: displayName || app.title,
         pinKey: app.pinKey || exeBase(app.exe),
         hwnd: app.hwnd,
+        exe: app.exe,
+        icon: app.icon,
         appId: app.appId,
         running,
         isPinned: !!app.isPinned,

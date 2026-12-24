@@ -41,9 +41,36 @@ struct AppEntry {
     title: String,
     exe: String,
     icon: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    aumid: String,
+}
+
+const PKEY_APP_USER_MODEL_ID: windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY =
+    windows::Win32::UI::Shell::PropertiesSystem::PROPERTYKEY {
+        fmtid: windows::core::GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+        pid: 5,
+    };
+
+fn get_window_aumid(hwnd: HWND) -> String {
+    use windows::Win32::UI::Shell::PropertiesSystem::{
+        IPropertyStore, SHGetPropertyStoreForWindow,
+    };
+    unsafe {
+        let store: IPropertyStore = match SHGetPropertyStoreForWindow(
+            windows::Win32::Foundation::HWND(hwnd as _),
+        ) {
+            Ok(s) => s,
+            Err(_) => return String::new(),
+        };
+        match store.GetValue(&PKEY_APP_USER_MODEL_ID) {
+            Ok(pv) => pv.to_string().trim().to_string(),
+            Err(_) => String::new(),
+        }
+    }
 }
 
 const SKIP_PROCS: &[&str] = &[
+    "applicationframehost",
     "textinputhost",
     "searchhost",
     "shellexperiencehost",
@@ -417,11 +444,20 @@ fn icon_to_png_base64(hwnd: HWND) -> String {
             }
 
             let mut has_alpha = false;
+            let mut has_rgb = false;
             for px in bgra.chunks_exact(4) {
                 if px[3] != 0 {
                     has_alpha = true;
+                }
+                if px[0] != 0 || px[1] != 0 || px[2] != 0 {
+                    has_rgb = true;
+                }
+                if has_alpha && has_rgb {
                     break;
                 }
+            }
+            if !has_alpha && !has_rgb {
+                return None;
             }
             let mut rgba = vec![0u8; bgra.len()];
             for (dst, src) in rgba.chunks_exact_mut(4).zip(bgra.chunks_exact(4)) {
@@ -469,7 +505,19 @@ fn has_flag(flag: &str) -> bool {
     std::env::args().any(|a| a == flag)
 }
 
+fn enable_dpi_awareness() {
+    // Enable Per-Monitor DPI Awareness V2 dynamically so 125%/150% laptops report exact physical pixels
+    extern "system" {
+        fn SetProcessDpiAwarenessContext(value: isize) -> i32;
+    }
+    const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: isize = -4;
+    unsafe {
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+}
+
 fn main() {
+    enable_dpi_awareness();
     let self_pid = parse_self_pid();
     let with_winrt = has_flag("--with-winrt");
     let running = Arc::new(AtomicBool::new(true));
@@ -647,20 +695,32 @@ fn main() {
                     continue;
                 }
                 let exe = if exe_raw.is_empty() { pname } else { exe_raw };
-                let k = exe.to_lowercase();
+                let aumid = get_window_aumid(hwnd);
+                let k = if !aumid.is_empty() {
+                    format!("aumid:{}", aumid.to_lowercase())
+                } else {
+                    exe.to_lowercase()
+                };
                 if !seen.insert(k.clone()) {
                     continue;
                 }
                 let title_b64 = B64.encode(title.as_bytes());
                 let exe_b64 = B64.encode(exe.as_bytes());
+                let aumid_b64 = if aumid.is_empty() {
+                    String::new()
+                } else {
+                    B64.encode(aumid.as_bytes())
+                };
                 let hv = hwnd as isize;
-                sig_parts.push(format!("{hv}|{title_b64}"));
+                sig_parts.push(format!("{hv}|{title_b64}|{aumid_b64}"));
 
                 let icon_b64 = if let Some(ic) = icon_cache.get(&k) {
                     ic.clone()
                 } else {
                     let ic = icon_to_png_base64(hwnd);
-                    icon_cache.insert(k, ic.clone());
+                    if !ic.is_empty() {
+                        icon_cache.insert(k, ic.clone());
+                    }
                     ic
                 };
 
@@ -670,6 +730,7 @@ fn main() {
                     title: title_b64,
                     exe: exe_b64,
                     icon: icon_b64,
+                    aumid: aumid_b64,
                 });
             }
 

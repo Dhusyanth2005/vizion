@@ -2,8 +2,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 
-use windows::core::{implement, BSTR, HSTRING, PCWSTR};
-use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
+use windows::core::{implement, Interface, BSTR, HSTRING, PCWSTR};
+use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11CreateDevice, ID3D11Device, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
@@ -12,10 +12,11 @@ use windows::Win32::Graphics::Direct3D11::{
 use windows::Win32::Graphics::Gdi::CreateSolidBrush;
 use windows::Win32::Media::MediaFoundation::{
     CLSID_MFMediaEngineClassFactory, IMFMediaEngine, IMFMediaEngineClassFactory,
-    IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, IMFDXGIDeviceManager, MFCreateAttributes,
-    MFCreateDXGIDeviceManager, MFShutdown, MFStartup, MFSTARTUP_FULL, MF_MEDIA_ENGINE_AUDIOONLY,
-    MF_MEDIA_ENGINE_CALLBACK, MF_MEDIA_ENGINE_DXGI_MANAGER,
-    MF_MEDIA_ENGINE_EVENT_CANPLAY, MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA,
+    IMFMediaEngineEx, IMFMediaEngineNotify, IMFMediaEngineNotify_Impl, IMFDXGIDeviceManager,
+    MFARGB, MFCreateAttributes, MFCreateDXGIDeviceManager, MFShutdown, MFStartup,
+    MFVideoNormalizedRect, MFSTARTUP_FULL, MF_MEDIA_ENGINE_AUDIOONLY, MF_MEDIA_ENGINE_CALLBACK,
+    MF_MEDIA_ENGINE_DXGI_MANAGER, MF_MEDIA_ENGINE_EVENT_CANPLAY, MF_MEDIA_ENGINE_EVENT_ENDED,
+    MF_MEDIA_ENGINE_EVENT_FORMATCHANGE, MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA,
     MF_MEDIA_ENGINE_PLAYBACK_HWND, MF_MEDIA_ENGINE_REAL_TIME_MODE,
     MF_MEDIA_ENGINE_VIDEO_OUTPUT_FORMAT, MF_VERSION,
 };
@@ -26,9 +27,9 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetSystemMetrics,
-    PeekMessageW, RegisterClassW, TranslateMessage, MSG, PM_REMOVE, SM_CXSCREEN, SM_CYSCREEN,
-    WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
+    GetSystemMetrics, PeekMessageW, RegisterClassW, TranslateMessage, MSG, PM_REMOVE,
+    SM_CXSCREEN, SM_CYSCREEN, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 use crate::wallpaper;
@@ -61,10 +62,71 @@ impl IMFMediaEngineNotify_Impl for MfNotify_Impl {
     ) -> windows::core::Result<()> {
         if event == MF_MEDIA_ENGINE_EVENT_CANPLAY.0 as u32
             || event == MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA.0 as u32
+            || event == MF_MEDIA_ENGINE_EVENT_FORMATCHANGE.0 as u32
+            || event == MF_MEDIA_ENGINE_EVENT_ENDED.0 as u32
         {
             let _ = self.tx.send(event);
         }
         Ok(())
+    }
+}
+
+/// Scales the video to cover the full HWND without black letterbox bars
+/// (matching CSS `object-fit: cover` on 16:10, 16:9, 3:2, and ultrawide displays).
+unsafe fn apply_cover_rect(hwnd: HWND, eng: &IMFMediaEngine) {
+    let mut dst = RECT::default();
+    if GetClientRect(hwnd, &mut dst).is_err() {
+        return;
+    }
+    let dst_w = (dst.right - dst.left) as f32;
+    let dst_h = (dst.bottom - dst.top) as f32;
+    if dst_w <= 1.0 || dst_h <= 1.0 {
+        return;
+    }
+
+    let mut vw: u32 = 0;
+    let mut vh: u32 = 0;
+    let src = if eng.GetNativeVideoSize(Some(&mut vw), Some(&mut vh)).is_ok() && vw > 0 && vh > 0 {
+        let video_ar = (vw as f32) / (vh as f32);
+        let dst_ar = dst_w / dst_h;
+        if video_ar > dst_ar {
+            // Video is wider than screen: crop left/right symmetrically
+            let frac = (dst_ar / video_ar).clamp(0.01, 1.0);
+            let pad = (1.0 - frac) * 0.5;
+            MFVideoNormalizedRect {
+                left: pad,
+                top: 0.0,
+                right: 1.0 - pad,
+                bottom: 1.0,
+            }
+        } else {
+            // Video is taller than screen: crop top/bottom symmetrically
+            let frac = (video_ar / dst_ar).clamp(0.01, 1.0);
+            let pad = (1.0 - frac) * 0.5;
+            MFVideoNormalizedRect {
+                left: 0.0,
+                top: pad,
+                right: 1.0,
+                bottom: 1.0 - pad,
+            }
+        }
+    } else {
+        MFVideoNormalizedRect {
+            left: 0.0,
+            top: 0.0,
+            right: 1.0,
+            bottom: 1.0,
+        }
+    };
+
+    let bg = MFARGB {
+        rgbBlue: 0,
+        rgbGreen: 0,
+        rgbRed: 0,
+        rgbAlpha: 255,
+    };
+    if let Ok(eng_ex) = eng.cast::<IMFMediaEngineEx>() {
+        let _ = eng_ex.UpdateVideoStream(Some(&src), Some(&dst), Some(&bg));
     }
 }
 
@@ -233,6 +295,7 @@ fn run_player_thread(rx: Receiver<MfCmd>) {
             let bstr = BSTR::from(path);
             let _ = eng.SetSource(&bstr);
             let _ = eng.Load();
+            apply_cover_rect(target_hwnd, &eng);
             if !want_paused {
                 let _ = eng.Play();
             }
@@ -248,10 +311,16 @@ fn run_player_thread(rx: Receiver<MfCmd>) {
                 DispatchMessageW(&msg);
             }
 
-            // Ensure playback starts once media metadata/canplay arrives (if not paused)
-            while let Ok(_evt) = evt_rx.try_recv() {
-                if !paused {
-                    if let Some(ref eng) = engine {
+            // Ensure cover scaling applies & playback starts once metadata/canplay arrives
+            while let Ok(evt) = evt_rx.try_recv() {
+                if let Some(ref eng) = engine {
+                    if let Some(h) = hwnd {
+                        apply_cover_rect(h, eng);
+                    }
+                    if evt == MF_MEDIA_ENGINE_EVENT_ENDED.0 as u32 {
+                        let _ = eng.SetCurrentTime(0.0);
+                    }
+                    if !paused {
                         let _ = eng.Play();
                     }
                 }

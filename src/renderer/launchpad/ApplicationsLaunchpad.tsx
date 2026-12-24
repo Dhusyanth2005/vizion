@@ -181,16 +181,22 @@ export const ApplicationsLaunchpad: React.FC<Props> = ({
 
   const getAppKey = (app: InstalledApp) => {
     const raw = (app.exe || '').trim()
-    const base = raw ? raw.split(/[\\/]/).pop()!.toLowerCase() : ''
+    const base = raw ? raw.split(/[\\/]/).pop()!.replace(/\.exe$/i, '').toLowerCase() : ''
     const isSharedHost =
       !base ||
-      base === 'applicationframehost.exe' ||
-      base === 'msedge.exe' ||
-      base === 'msedge_proxy.exe' ||
-      base === 'chrome.exe' ||
-      base === 'chrome_proxy.exe' ||
-      base === 'brave.exe' ||
-      base === 'firefox.exe'
+      base === 'applicationframehost' ||
+      base === 'msedge' ||
+      base === 'msedge_proxy' ||
+      base === 'chrome' ||
+      base === 'chrome_proxy' ||
+      base === 'brave' ||
+      base === 'brave_proxy' ||
+      base === 'firefox' ||
+      base === 'opera' ||
+      base === 'vivaldi' ||
+      base === 'arc' ||
+      base === 'chromium' ||
+      base === 'zen'
     if (isSharedHost) {
       return app.name.toLowerCase().replace(/[^a-z0-9]/g, '') || base || app.appId.toLowerCase()
     }

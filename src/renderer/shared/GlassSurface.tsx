@@ -80,6 +80,14 @@ export type GlassSurfaceOptions = {
   stretchToleranceW?: number
   notchShape?: boolean
   keepFilterWhileAnimating?: boolean
+  prewarm?: {
+    w: number
+    h: number
+    radius: number
+    bezel: number
+    scale: number
+    clipPath2d?: string
+  }
 }
 
 export type GlassSurfaceSvgData = {
@@ -396,6 +404,7 @@ export function useGlassSurface({
   stretchToleranceW = 60,
   notchShape = false,
   keepFilterWhileAnimating = false,
+  prewarm,
 }: GlassSurfaceOptions) {
   const reactId = useId().replace(/:/g, '')
   const ref = useRef<HTMLDivElement>(null)
@@ -476,6 +485,75 @@ export function useGlassSurface({
   const frost = Math.max(0, displace)
 
   const filterCacheRef = useRef<Map<string, { id: string; w: number; h: number; svg: string }>>(new Map())
+
+  const prewarmKey = prewarm
+    ? `${prewarm.w}x${prewarm.h}|${Math.round(prewarm.radius)}|${Math.round(prewarm.bezel)}|${edgeInsetX}|${bottomBoost}|${notchShape ? 1 : 0}|${Math.round(Math.abs(prewarm.scale))}|${Math.round(aberration)}|${frost.toFixed(2)}`
+    : ''
+
+  useEffect(() => {
+    if (!enabled || !refraction || mode !== 'pending' || !prewarm || !prewarmKey) return
+    if (filterCacheRef.current.has(prewarmKey)) return
+    let cancelled = false
+    const timer = window.setTimeout(async () => {
+      if (cancelled || filterCacheRef.current.has(prewarmKey)) return
+      try {
+        const innerW = Math.max(2, prewarm.w - Math.max(0, edgeInsetX) * 2)
+        const mapUrl = await generateDisplacementBlobUrl({
+          width: prewarm.w,
+          height: prewarm.h,
+          radius: Math.min(prewarm.radius, innerW / 2, prewarm.h / 2),
+          bevelDepth: Math.min(prewarm.bezel, Math.min(innerW, prewarm.h) / 2),
+          edgeInsetX,
+          clipPath2d: prewarm.clipPath2d,
+          bottomBoost,
+          notchShape,
+          dpr: 1,
+        })
+        await new Promise<void>((resolve) => {
+          const img = new Image()
+          img.onload = img.onerror = () => resolve()
+          img.src = mapUrl
+        })
+        if (cancelled || filterCacheRef.current.has(prewarmKey)) return
+        const id = `lg-${reactId}-${prewarm.w}x${prewarm.h}-pw`
+        const entry = {
+          id,
+          w: prewarm.w,
+          h: prewarm.h,
+          svg: buildFilterSvg({
+            id,
+            mapUrl,
+            width: prewarm.w,
+            height: prewarm.h,
+            scale: Math.max(0, Math.abs(prewarm.scale)),
+            aberration,
+            frost,
+          }),
+        }
+        if (filterCacheRef.current.size >= 6) {
+          const firstKey = filterCacheRef.current.keys().next().value
+          if (firstKey) filterCacheRef.current.delete(firstKey)
+        }
+        filterCacheRef.current.set(prewarmKey, entry)
+
+        // One-shot GPU shader warmup: mount the SVG filter & paint a 1x1 invisible
+        // element for ~2 frames so Skia uploads the texture & compiles feDisplacementMap
+        // BEFORE the user's first hover, then remove it immediately (zero ongoing cost).
+        const host = document.createElement('div')
+        host.setAttribute('aria-hidden', 'true')
+        host.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.01;pointer-events:none;overflow:hidden;z-index:-9999;'
+        host.innerHTML = `<svg width="0" height="0" style="position:absolute">${entry.svg}</svg><div style="width:1px;height:1px;backdrop-filter:url(#${entry.id});-webkit-backdrop-filter:url(#${entry.id});"></div>`
+        document.body.appendChild(host)
+        window.setTimeout(() => {
+          host.remove()
+        }, 120)
+      } catch { /* ignore prewarm errors */ }
+    }, 700)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [enabled, refraction, mode, prewarmKey, edgeInsetX, bottomBoost, notchShape, aberration, frost, reactId])
 
   useEffect(() => {
     if (!refractive || size.w <= 1 || size.h <= 1) return
@@ -647,6 +725,14 @@ type DisplacementOptions = {
   bottomBoost?: number
   notchShape?: boolean
   keepFilterWhileAnimating?: boolean
+  prewarm?: {
+    w: number
+    h: number
+    radius: number
+    bezel: number
+    scale: number
+    clipPath2d?: string
+  }
 }
 
 /** Signed distance to a rounded box centred at the origin. <0 inside. */

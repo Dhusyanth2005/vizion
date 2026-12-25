@@ -106,6 +106,63 @@ type UpdateStatusState = {
   message?: string
 }
 
+const wpThumbMemCache = new Map<string, string>()
+
+const WallpaperThumb: React.FC<{ path: string; type: 'image' | 'video'; name: string }> = ({ path, type, name }) => {
+  const key = `${type}|${path}`
+  const [src, setSrc] = useState<string>(() => wpThumbMemCache.get(key) ?? '')
+
+  useEffect(() => {
+    const cached = wpThumbMemCache.get(key)
+    if (cached !== undefined) {
+      setSrc(cached)
+      return
+    }
+    let alive = true
+    const api = (window as any).electronAPI
+    if (api?.getWallpaperThumb) {
+      api.getWallpaperThumb(path, type).then((url: string) => {
+        if (!alive) return
+        const next = url || ''
+        if (next) wpThumbMemCache.set(key, next)
+        setSrc(next)
+      }).catch(() => {
+        if (alive) setSrc('')
+      })
+    }
+    return () => { alive = false }
+  }, [key, path, type])
+
+  if (!src) {
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'linear-gradient(135deg, rgba(255,255,255,0.06), rgba(255,255,255,0.02))',
+          color: 'rgba(255,255,255,0.45)',
+        }}
+      >
+        <ImageIcon size={20} strokeWidth={1.6} />
+      </div>
+    )
+  }
+
+  return (
+    <img
+      src={src}
+      alt={name}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+    />
+  )
+}
+
 export const Settings: React.FC = () => {
   const { config, patchConfig } = useAppConfig()
   const [tab, setTab] = useState<Tab>('general')
@@ -1220,7 +1277,7 @@ export const Settings: React.FC = () => {
             <h2 style={styles.pageTitle}>{activeLabel}</h2>
             {tab === 'general' ? (
               <div style={styles.card}>
-                <div style={styles.rowLast}>
+                <div style={styles.row}>
                   <div style={styles.rowText}>
                     <div style={styles.rowLabel}>Run at startup</div>
                     <div style={styles.rowDesc}>
@@ -1228,6 +1285,33 @@ export const Settings: React.FC = () => {
                     </div>
                   </div>
                   <Toggle checked={runAtStartup} onChange={setRunAtStartup} label="Run at startup" />
+                </div>
+                <div style={styles.rowLast}>
+                  <div style={styles.rowText}>
+                    <div style={styles.rowLabel}>Turn off VizionDeck</div>
+                    <div style={styles.rowDesc}>
+                      Quit VizionDeck and restore the original Windows taskbar and wallpaper.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void (window as any).electronAPI?.quitApp?.()}
+                    style={{
+                      height: 32,
+                      padding: '0 14px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(239, 68, 68, 0.35)',
+                      background: 'rgba(239, 68, 68, 0.16)',
+                      color: '#f87171',
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                      fontFamily: 'inherit',
+                    }}
+                  >
+                    Turn Off
+                  </button>
                 </div>
               </div>
             ) : tab === 'appearance' ? (
@@ -1669,11 +1753,7 @@ export const Settings: React.FC = () => {
                           }}
                           title={item.name}
                         >
-                          {item.type === 'video' && !/\.gif$/i.test(item.path) ? (
-                            <video src={`${toFileUrl(item.path)}#t=0.5`} muted playsInline preload="metadata" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                          ) : (
-                            <img src={toFileUrl(item.path)} alt={item.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                          )}
+                          <WallpaperThumb path={item.path} type={item.type} name={item.name} />
                           <div
                             style={{
                               position: 'absolute',
@@ -1989,9 +2069,12 @@ export const Settings: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSurface('glass')
+                  onClick={async () => {
                     setShowGlassConfirm(false)
+                    await setSurface('glass')
+                    setTimeout(() => {
+                      void (window as any).electronAPI?.restartApp?.()
+                    }, 150)
                   }}
                   style={{
                     height: 32,
@@ -2006,7 +2089,7 @@ export const Settings: React.FC = () => {
                     fontFamily: 'inherit',
                   }}
                 >
-                  Use it
+                  Use &amp; Restart
                 </button>
               </div>
             </motion.div>

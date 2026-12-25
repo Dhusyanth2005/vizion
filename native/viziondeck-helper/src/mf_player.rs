@@ -168,6 +168,7 @@ fn run_player_thread(rx: Receiver<MfCmd>) {
         let mut hwnd: Option<HWND> = None;
         let mut engine: Option<IMFMediaEngine> = None;
         let mut paused = false;
+        let mut last_trim = std::time::Instant::now();
         let (evt_tx, evt_rx) = mpsc::channel::<u32>();
 
         // Create D3D11 hardware device + DXGI Device Manager once so decoded video frames
@@ -319,11 +320,22 @@ fn run_player_thread(rx: Receiver<MfCmd>) {
                     }
                     if evt == MF_MEDIA_ENGINE_EVENT_ENDED.0 as u32 {
                         let _ = eng.SetCurrentTime(0.0);
+                        let _ = K32EmptyWorkingSet(GetCurrentProcess());
+                        last_trim = std::time::Instant::now();
+                    } else if evt == MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA.0 as u32 {
+                        let _ = K32EmptyWorkingSet(GetCurrentProcess());
+                        last_trim = std::time::Instant::now();
                     }
                     if !paused {
                         let _ = eng.Play();
                     }
                 }
+            }
+
+            // Periodically trim MF's read-ahead/cache working-set pages while playing
+            if engine.is_some() && !paused && last_trim.elapsed() >= std::time::Duration::from_secs(5) {
+                let _ = K32EmptyWorkingSet(GetCurrentProcess());
+                last_trim = std::time::Instant::now();
             }
 
             // Wait up to 30ms for commands so CPU stays ~0%

@@ -4,6 +4,7 @@ import { configBridge } from './configBridge'
 contextBridge.exposeInMainWorld('electronAPI', {
   ...configBridge,
   restartApp: () => ipcRenderer.invoke('app:restart'),
+  quitApp: () => ipcRenderer.invoke('app:quit'),
   openExternal: (url: string) => ipcRenderer.invoke('system:openExternal', url),
   getUpdateStatus: () => ipcRenderer.invoke('updater:getStatus'),
   checkForUpdates: () => ipcRenderer.invoke('updater:check'),
@@ -15,6 +16,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     return () => ipcRenderer.removeListener('updater:status', fn)
   },
   pickWallpaper: (kind: 'image' | 'video') => ipcRenderer.invoke('wallpaper:pick', kind),
+  getWallpaperThumb: (path: string, type: 'image' | 'video') => ipcRenderer.invoke('wallpaper:thumb', { path, type }),
   applyWallpaper: (payload: { mode: 'system' | 'image' | 'video'; path?: string }) => ipcRenderer.invoke('wallpaper:apply', payload),
   syncWallpaper: () => ipcRenderer.invoke('wallpaper:sync'),
   getWallpaperStatus: () => ipcRenderer.invoke('wallpaper:getStatus'),

@@ -1,7 +1,8 @@
 import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, nativeImage, net, Menu } from 'electron'
-import { basename } from 'path'
+import { basename, join } from 'path'
 import { spawn } from 'child_process'
-import { readFileSync } from 'fs'
+import { createHash } from 'crypto'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import os from 'os'
 import { native } from './nativeBridge'
 import { screenTime } from './screenTime'
@@ -449,6 +450,35 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
   ipcMain.handle('focus:open', (_e, mins: number, secLeft: number) => wm.openFocusWindow(mins, secLeft))
   ipcMain.handle('focus:close', (_e, state?: { mins: number; secLeft: number; running: boolean }) => wm.closeFocusWindow(state))
   ipcMain.handle('system:wallpaper', () => native.getDesktopWallpaper())
+  ipcMain.handle('app:quit', () => {
+    wm.destroyWallpaperWindow()
+    for (const w of BrowserWindow.getAllWindows()) {
+      if (!w.isDestroyed()) w.hide()
+    }
+    native.showWindowsTaskbar()
+    app.quit()
+  })
+  ipcMain.handle('app:restart', () => {
+    if (app.isPackaged) {
+      app.relaunch()
+      app.quit()
+      return
+    }
+    // In dev mode (electron-vite dev), app.relaunch() kills the Vite server.
+    // Close Settings first so it never appears in the Glass backdrop capture,
+    // then reload Island & Taskbar cleanly.
+    const settingsWin = wm.get('settings')
+    if (settingsWin && !settingsWin.isDestroyed()) {
+      settingsWin.close()
+    }
+    setTimeout(() => {
+      for (const key of ['island', 'taskbar'] as const) {
+        const w = wm.get(key)
+        if (w && !w.isDestroyed()) w.webContents.reload()
+      }
+      wm.refreshGlassBackdrops(350)
+    }, 300)
+  })
   ipcMain.handle('taskbar:hide',  () => native.hideWindowsTaskbar())
   ipcMain.handle('taskbar:show',  () => native.showWindowsTaskbar())
   ipcMain.handle('power:get',     () => native.getPowerMode())
@@ -457,8 +487,68 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
   ipcMain.handle('screentime:reset', (_e, scope?: 'today' | 'all') => screenTime.reset(scope ?? 'today'))
 
   // ─── Wallpaper (Static Win32 SPI + Live Video/GIF Progman/WorkerW) ──────────
+  const thumbsDir = join(app.getPath('userData'), 'wallpaper-thumbs')
+  const toFileUrl = (p: string) => `file:///${p.replace(/\\/g, '/').replace(/^\/+/, '').replace(/#/g, '%23').replace(/\?/g, '%3F')}`
+  const thumbInFlight = new Map<string, Promise<string>>()
+  const getOrCreateWallpaperThumb = async (filePath: string, kind: 'image' | 'video'): Promise<string> => {
+    if (!filePath || !existsSync(filePath)) return ''
+    let sig = filePath
+    try {
+      const st = statSync(filePath)
+      sig = `${filePath}|${Math.round(st.mtimeMs)}|${st.size}`
+    } catch { /* ignore */ }
+    const hash = createHash('sha1').update(sig).digest('hex').slice(0, 16)
+    const outPath = join(thumbsDir, `${hash}.jpg`)
+    if (existsSync(outPath)) return toFileUrl(outPath)
+
+    const existing = thumbInFlight.get(hash)
+    if (existing) return existing
+
+    const job = (async () => {
+      try {
+        mkdirSync(thumbsDir, { recursive: true })
+        const TW = 320
+        const TH = 180
+        let img = (kind === 'video' && !/\.gif$/i.test(filePath))
+          ? await nativeImage.createThumbnailFromPath(filePath, { width: TW, height: TH })
+          : nativeImage.createFromPath(filePath)
+        if (!img || img.isEmpty()) return ''
+        const sz = img.getSize()
+        if (sz.width <= 0 || sz.height <= 0) return ''
+        // Resize with cover aspect ratio to a tiny 320x180 JPEG
+        const scale = Math.max(TW / sz.width, TH / sz.height)
+        const sw = Math.max(TW, Math.round(sz.width * scale))
+        const sh = Math.max(TH, Math.round(sz.height * scale))
+        img = img.resize({ width: sw, height: sh, quality: 'good' })
+        const cx = Math.max(0, Math.floor((sw - TW) / 2))
+        const cy = Math.max(0, Math.floor((sh - TH) / 2))
+        const cropped = img.crop({
+          x: cx,
+          y: cy,
+          width: Math.min(TW, sw - cx),
+          height: Math.min(TH, sh - cy),
+        })
+        const jpeg = cropped.toJPEG(78)
+        if (!jpeg || jpeg.length === 0) return ''
+        writeFileSync(outPath, jpeg)
+        return toFileUrl(outPath)
+      } catch {
+        return ''
+      } finally {
+        thumbInFlight.delete(hash)
+      }
+    })()
+
+    thumbInFlight.set(hash, job)
+    return job
+  }
+
   ipcMain.handle('wallpaper:getState',  () => wm.getWallpaperState())
   ipcMain.handle('wallpaper:getStatus', () => wm.getWallpaperStatus())
+  ipcMain.handle('wallpaper:thumb', (_e, payload: { path: string; type: 'image' | 'video' }) => {
+    if (!payload?.path) return ''
+    return getOrCreateWallpaperThumb(payload.path, payload.type === 'video' ? 'video' : 'image')
+  })
   ipcMain.handle('wallpaper:pick', async (_e, kind: 'image' | 'video') => {
     const filters = kind === 'video'
       ? [{ name: 'Live Wallpapers', extensions: ['mp4', 'webm', 'mov', 'mkv', 'gif'] }]
@@ -469,6 +559,7 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
     })
     if (res.canceled || res.filePaths.length === 0) return null
     const filePath = res.filePaths[0]
+    void getOrCreateWallpaperThumb(filePath, kind)
     return {
       path: filePath,
       name: basename(filePath),

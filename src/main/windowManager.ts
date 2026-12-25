@@ -462,6 +462,14 @@ export class WindowManager {
       }
       if (this.config.get('appearance')?.surface === 'glass') {
         this._refreshIslandBackdrop(250)
+      } else {
+        // Re-sync visibility after React mounts its onVisibilityChange listener
+        // (Glass mode already does this inside _refreshIslandBackdrop's finally).
+        setTimeout(() => {
+          if (!win.isDestroyed()) {
+            win.webContents.send('island:visibility', this._islandVisible)
+          }
+        }, 250)
       }
       if (this._onDesktop) {
         void sendBackdropToWindow(win)
@@ -764,6 +772,11 @@ export class WindowManager {
     })
     win.on('closed', () => { this.windows.settings = null })
     this.windows.settings = win
+    win.on('closed', () => {
+      if (this.config.get('appearance')?.surface === 'glass') {
+        this.refreshGlassBackdrops(340)
+      }
+    })
     return win
   }
 

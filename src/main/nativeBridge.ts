@@ -1804,6 +1804,14 @@ while (\$h -ne [IntPtr]::Zero) {
   },
 
   showWindowsTaskbar(): void {
+    // Stop the Rust helper first so guard_all_trays() can never re-hide Shell_TrayWnd right after restoring it.
+    if (_win32Child) {
+      const child = _win32Child
+      _win32Child = null
+      child.stdin?.on('error', () => {})
+      try { child.stdin?.end('restore-taskbar\nquit\n') } catch { }
+      try { child.kill() } catch { }
+    }
     const script = `
 Add-Type -AssemblyName System.Runtime.WindowsRuntime 2>$null
 Add-Type -TypeDefinition @'

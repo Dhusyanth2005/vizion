@@ -294,6 +294,14 @@ export const Island: React.FC = () => {
     greenOffset: 0,
     blueOffset: isHighGlass ? 9 : Number((9 * glassFactor).toFixed(1)),
     bezelWidth: isHighGlass ? notchBezel : Math.max(6, Math.round(notchBezel * (0.4 + 0.6 * glassFactor))),
+    prewarm: isGlass && glassLevel >= 20 ? {
+      w: EXP_W + notchEar * 2,
+      h: EXP_H,
+      radius: Math.max(14, config.appearance.cornerRadius + 6),
+      bezel: isHighGlass ? 42 : Math.max(6, Math.round(42 * (0.4 + 0.6 * glassFactor))),
+      scale: isHighGlass ? 110 : Math.round(110 * glassFactor),
+      clipPath2d: isNotchMode ? buildNotchPath(EXP_W + notchEar * 2, EXP_H, notchEar, Math.max(14, config.appearance.cornerRadius + 6)) : undefined,
+    } : undefined,
   })
   const autoExtracted = media?.albumArt ? artColor : (isLight ? '#111115' : '#ffffff')
   const accent        = config.appearance.autoAccent ? autoExtracted : config.appearance.accentColor

@@ -1109,6 +1109,9 @@ export class WindowManager {
     }
     this.windows.wallpaper = null
     this._emitWallpaperStatus()
+    if (this.config.get('appearance')?.surface === 'glass') {
+      this.refreshGlassBackdrops(900)
+    }
   }
 
   async syncWallpaper(): Promise<void> {
@@ -1154,6 +1157,10 @@ export class WindowManager {
         if (started) {
           this._wpNativePath = filePath
           this._emitWallpaperStatus()
+          // Recapture Glass backdrops once the native live wallpaper paints its first frame
+          if (this.config.get('appearance')?.surface === 'glass') {
+            this.refreshGlassBackdrops(900)
+          }
           return
         }
       } else {
@@ -1234,6 +1241,9 @@ export class WindowManager {
       win.webContents.send('wallpaper:update', this.getWallpaperState())
     }
     this._emitWallpaperStatus()
+    if (this.config.get('appearance')?.surface === 'glass') {
+      this.refreshGlassBackdrops(900)
+    }
   }
 
   refreshGlassBackdrops(delayMs = 350): void {

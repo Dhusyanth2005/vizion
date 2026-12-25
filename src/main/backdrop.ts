@@ -101,10 +101,30 @@ async function ensureWallpaperCached(): Promise<void> {
   await refreshPromise
 }
 
+let lastScreenPayload: BackdropWallpaperPayload | null = null
+let lastScreenAt = 0
+
+export function clearLastScreenBackdrop(): void {
+  lastScreenPayload = null
+  lastScreenAt = 0
+}
+
 export async function getBackdropForWindow(win: BrowserWindow): Promise<BackdropWallpaperPayload | null> {
-  // Never return stored desktop wallpaper as default; only capture real-time screen when hidden
-  if (win.isDestroyed() || win.getOpacity() > 0) return null
-  return captureScreenPayloadForWindow(win, 250)
+  if (win.isDestroyed()) return null
+  if (win.getOpacity() === 0) {
+    return captureScreenPayloadForWindow(win, 250)
+  }
+  // Short TTL (startup-only race): if the renderer mounted right after the window
+  // became visible, hand back the fresh capture offset to this window's bounds.
+  if (lastScreenPayload && Date.now() - lastScreenAt < 2_000) {
+    const bounds = win.getBounds()
+    return {
+      ...lastScreenPayload,
+      winX: bounds.x,
+      winY: bounds.y,
+    }
+  }
+  return null
 }
 
 export async function sendBackdropToWindow(_win: BrowserWindow | undefined | null): Promise<void> {
@@ -135,13 +155,16 @@ async function captureScreenPayloadForWindow(
     if (!thumb || thumb.isEmpty()) return null
 
     const jpeg = thumb.toJPEG(82)
-    return {
+    const payload: BackdropWallpaperPayload = {
       dataUrl: `data:image/jpeg;base64,${jpeg.toString('base64')}`,
       screenW,
       screenH,
       winX: bounds.x,
       winY: bounds.y,
     }
+    lastScreenPayload = payload
+    lastScreenAt = Date.now()
+    return payload
   } catch {
     return null
   }

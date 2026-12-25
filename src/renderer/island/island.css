@@ -174,8 +174,10 @@ html, body, #root {
 .island-panel { display: block; cursor: default; position: relative; }
 .panel-inner  {
   position: absolute; top: 0; bottom: 0;
-  left: var(--notch-ear, 0px); right: var(--notch-ear, 0px);
+  left: 50%; width: 500px; transform: translate3d(-50%, 0, 0);
+  backface-visibility: hidden;
   z-index: 1; display: flex; flex-direction: column; overflow: hidden;
+  will-change: transform, opacity;
 }
 
 /* Centered Top Tab Bar */

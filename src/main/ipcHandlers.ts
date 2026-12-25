@@ -265,6 +265,9 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
   })
   ipcMain.handle('config:patch',  (_e, partial: any) => {
     config.patch(partial || {})
+    if (partial?.notch?.titleCardArt === false && config.get('appearance')?.surface === 'glass') {
+      wm.refreshGlassBackdrops(50)
+    }
     return broadcastConfig()
   })
 

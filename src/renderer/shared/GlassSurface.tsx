@@ -79,6 +79,7 @@ export type GlassSurfaceOptions = {
   resizeThresholdW?: number
   stretchToleranceW?: number
   notchShape?: boolean
+  keepFilterWhileAnimating?: boolean
 }
 
 export type GlassSurfaceSvgData = {
@@ -98,7 +99,10 @@ export function useBackdropWallpaper(enabled = true): BackdropWallpaperData | nu
   const [wallpaper, setWallpaper] = useState<BackdropWallpaperData | null>(null)
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) {
+      setWallpaper(null)
+      return
+    }
     const api = (window as any).electronAPI
     let cancelled = false
 
@@ -391,6 +395,7 @@ export function useGlassSurface({
   resizeThresholdW = 6,
   stretchToleranceW = 60,
   notchShape = false,
+  keepFilterWhileAnimating = false,
 }: GlassSurfaceOptions) {
   const reactId = useId().replace(/:/g, '')
   const ref = useRef<HTMLDivElement>(null)
@@ -407,10 +412,10 @@ export function useGlassSurface({
   }, [])
 
   useEffect(() => {
-    if (animating) {
+    if (animating && !keepFilterWhileAnimating) {
       setFilter(null)
     }
-  }, [animating])
+  }, [animating, keepFilterWhileAnimating])
 
   useEffect(() => {
     if (!enabled || animating || mode !== 'pending') return
@@ -470,8 +475,16 @@ export function useGlassSurface({
   const aberration = Math.max(0, Math.abs(blueOffset - redOffset), Math.abs(greenOffset))
   const frost = Math.max(0, displace)
 
+  const filterCacheRef = useRef<Map<string, { id: string; w: number; h: number; svg: string }>>(new Map())
+
   useEffect(() => {
     if (!refractive || size.w <= 1 || size.h <= 1) return
+    const cacheKey = `${size.w}x${size.h}|${Math.round(borderRadius)}|${Math.round(bezelWidth)}|${edgeInsetX}|${bottomBoost}|${notchShape ? 1 : 0}|${Math.round(scale)}|${Math.round(aberration)}|${frost.toFixed(2)}`
+    const cached = filterCacheRef.current.get(cacheKey)
+    if (cached) {
+      setFilter(cached)
+      return
+    }
     let cancelled = false
 
     const build = async () => {
@@ -496,7 +509,7 @@ export function useGlassSurface({
       blobRef.current = mapUrl
 
       const id = `lg-${reactId}-${size.w}x${size.h}-${Date.now().toString(36)}`
-      setFilter({
+      const entry = {
         id,
         w: size.w,
         h: size.h,
@@ -509,7 +522,13 @@ export function useGlassSurface({
           aberration,
           frost,
         }),
-      })
+      }
+      if (filterCacheRef.current.size >= 6) {
+        const firstKey = filterCacheRef.current.keys().next().value
+        if (firstKey) filterCacheRef.current.delete(firstKey)
+      }
+      filterCacheRef.current.set(cacheKey, entry)
+      setFilter(entry)
     }
     void build()
 
@@ -544,14 +563,15 @@ export function useGlassSurface({
       Math.abs(filter.h - liveH) < 12,
   )
 
+  const useCachedWhileAnim = Boolean(keepFilterWhileAnimating && animating && filter)
   const backdropFilter =
     mode === 'opaque'
       ? 'none'
       : mode === 'simple' || !refraction
         ? 'blur(20px) saturate(1.4)'
-        : refractive && filter && filterMatchesSize
-          ? `url(#${filter.id}) saturate(${Math.max(1.35, saturation)}) brightness(1.03)`
-          : `blur(${Math.max(0.3, Math.min(12, frost)).toFixed(1)}px) saturate(${Math.max(1.35, saturation)}) brightness(1.03)`
+        : (refractive && filter && filterMatchesSize) || useCachedWhileAnim
+          ? `url(#${filter!.id}) saturate(${Math.max(1.35, saturation)}) brightness(1.03)`
+          : `saturate(${Math.max(1.35, saturation)}) brightness(1.03)`
 
   const backgroundColor =
     mode === 'pending' ? `rgb(${tintColor} / ${backgroundOpacity})` : undefined
@@ -626,6 +646,7 @@ type DisplacementOptions = {
   dpr?: number
   bottomBoost?: number
   notchShape?: boolean
+  keepFilterWhileAnimating?: boolean
 }
 
 /** Signed distance to a rounded box centred at the origin. <0 inside. */

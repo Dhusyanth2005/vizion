@@ -2,7 +2,7 @@ import { BrowserWindow, screen } from 'electron'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { native } from './nativeBridge'
-import { captureScreenBackdropForWindow, sendBackdropToWindow } from './backdrop'
+import { captureScreenBackdropForWindow, clearLastScreenBackdrop, sendBackdropToWindow } from './backdrop'
 import type { ConfigManager } from './configManager'
 
 export interface WindowRefs {
@@ -34,10 +34,13 @@ export class WindowManager {
   private _taskbarHeight = 64
   private _taskbarPillW = 0
   private _islandAutoHideTimer: ReturnType<typeof setTimeout> | null = null
+  private _islandBackdropTimer: ReturnType<typeof setTimeout> | null = null
+  private _islandBackdropSeq = 0
   private _stopFgWatch: (() => void) | null = null
   private _stopFgHwndWatch: (() => void) | null = null
   private _onDesktop = false
   private _taskbarDesktopReadyAt = 0
+  private _islandDesktopReadyAt = 0
   private _islandVisible = false
   private _islandW = 220
   private _islandH = 36
@@ -115,9 +118,15 @@ export class WindowManager {
     }
 
     this.windows.taskbar = win
+    if (!autohide) {
+      this._taskbarVisible = true
+    }
     win.webContents.on('did-finish-load', () => {
       if (!win.isDestroyed() && this._taskbarVisible) {
         win.webContents.send('taskbar:visibility', true)
+        if (this.config.get('appearance')?.surface === 'glass') {
+          this._refreshTaskbarBackdrop(250)
+        }
       }
     })
     win.webContents.on('did-fail-load', (_e, code, desc) => {
@@ -129,17 +138,60 @@ export class WindowManager {
     win.webContents.on('console-message', (_e, level, msg) => {
       if (level >= 2) console.error('[Taskbar console]', msg)
     })
-    if (!autohide) {
-      this._taskbarVisible = true
-      win.webContents.once('did-finish-load', () => {
-        if (!win.isDestroyed()) {
-          win.webContents.send('taskbar:visibility', true)
-          this._refreshTaskbarBackdrop(120)
-        }
-      })
-    }
     this._startAutoHide(win, screenWidth, screenHeight, taskbarWidth, taskbarHeight, x, yShown, screenHeight + 10)
     return win
+  }
+
+  private _refreshIslandBackdrop(delayMs = 0): void {
+    const island = this.windows.island
+    if (!island || island.isDestroyed()) return
+    if (this._islandBackdropTimer) {
+      clearTimeout(this._islandBackdropTimer)
+      this._islandBackdropTimer = null
+    }
+    const seq = ++this._islandBackdropSeq
+    const hadOpacity = island.getOpacity() > 0
+    clearLastScreenBackdrop()
+    island.webContents.send('backdrop:wallpaper', null)
+
+    const doCaptureAfterHide = () => {
+      this._islandBackdropTimer = null
+      if (seq !== this._islandBackdropSeq || island.isDestroyed()) return
+      const needsDwmFlush = island.getOpacity() > 0
+      if (needsDwmFlush) {
+        island.setOpacity(0)
+      }
+      const captureNow = () => {
+        if (seq !== this._islandBackdropSeq || island.isDestroyed()) return
+        void captureScreenBackdropForWindow(island, 250).finally(() => {
+          if (seq !== this._islandBackdropSeq || island.isDestroyed()) return
+          if (this._islandVisible) {
+            island.setOpacity(1)
+            island.webContents.send('island:visibility', true)
+          }
+        })
+      }
+      // Wait 3 DWM frames after setOpacity(0) so desktopCapturer never photographs the notch itself.
+      if (needsDwmFlush || hadOpacity) {
+        this._islandBackdropTimer = setTimeout(() => {
+          this._islandBackdropTimer = null
+          captureNow()
+        }, 48)
+      } else {
+        captureNow()
+      }
+    }
+
+    if (delayMs <= 0) {
+      doCaptureAfterHide()
+    } else {
+      const waitBeforeHide = Math.max(0, delayMs - 48)
+      if (waitBeforeHide === 0) {
+        doCaptureAfterHide()
+      } else {
+        this._islandBackdropTimer = setTimeout(doCaptureAfterHide, waitBeforeHide)
+      }
+    }
   }
 
   private _refreshTaskbarBackdrop(delayMs = 0): void {
@@ -150,25 +202,46 @@ export class WindowManager {
       this._taskbarBackdropTimer = null
     }
     const seq = ++this._taskbarBackdropSeq
-    tb.setOpacity(0)
+    const hadOpacity = tb.getOpacity() > 0
+    clearLastScreenBackdrop()
     tb.webContents.send('backdrop:wallpaper', null)
 
-    const runCapture = () => {
+    const doCaptureAfterHide = () => {
       this._taskbarBackdropTimer = null
       if (seq !== this._taskbarBackdropSeq || tb.isDestroyed() || !this._taskbarVisible) return
-      void captureScreenBackdropForWindow(tb, 250).finally(() => {
+      const needsDwmFlush = tb.getOpacity() > 0
+      if (needsDwmFlush) {
+        tb.setOpacity(0)
+      }
+      const captureNow = () => {
         if (seq !== this._taskbarBackdropSeq || tb.isDestroyed() || !this._taskbarVisible) return
-        tb.setOpacity(1)
-        tb.setAlwaysOnTop(true, 'screen-saver')
-        tb.moveTop()
-        tb.webContents.send('taskbar:visibility', true)
-      })
+        void captureScreenBackdropForWindow(tb, 250).finally(() => {
+          if (seq !== this._taskbarBackdropSeq || tb.isDestroyed() || !this._taskbarVisible) return
+          tb.setOpacity(1)
+          tb.setAlwaysOnTop(true, 'screen-saver')
+          tb.moveTop()
+          tb.webContents.send('taskbar:visibility', true)
+        })
+      }
+      if (needsDwmFlush || hadOpacity) {
+        this._taskbarBackdropTimer = setTimeout(() => {
+          this._taskbarBackdropTimer = null
+          captureNow()
+        }, 48)
+      } else {
+        captureNow()
+      }
     }
 
     if (delayMs <= 0) {
-      runCapture()
+      doCaptureAfterHide()
     } else {
-      this._taskbarBackdropTimer = setTimeout(runCapture, delayMs)
+      const waitBeforeHide = Math.max(0, delayMs - 48)
+      if (waitBeforeHide === 0) {
+        doCaptureAfterHide()
+      } else {
+        this._taskbarBackdropTimer = setTimeout(doCaptureAfterHide, waitBeforeHide)
+      }
     }
   }
 
@@ -382,7 +455,14 @@ export class WindowManager {
 
     this.windows.island = win
     this.syncIslandPosition()
+    // In Glass mode, trigger a proper hidden-window capture AFTER React mounts
     win.webContents.on('did-finish-load', () => {
+      if (!win.isDestroyed()) {
+        win.webContents.send('island:visibility', this._islandVisible)
+      }
+      if (this.config.get('appearance')?.surface === 'glass') {
+        this._refreshIslandBackdrop(250)
+      }
       if (this._onDesktop) {
         void sendBackdropToWindow(win)
       }
@@ -428,6 +508,7 @@ export class WindowManager {
         this.closeLaunchpad()
       }
       if (prev && !effectiveOnDesktop) {
+        clearLastScreenBackdrop()
         if (!win.isDestroyed()) win.webContents.send('backdrop:wallpaper', null)
         const tb = this.windows.taskbar
         if (tb && !tb.isDestroyed()) {
@@ -438,29 +519,36 @@ export class WindowManager {
           }
         }
       }
-      // Wait for Windows minimize / Win+D animation to finish before showing/capturing Desktop on Taskbar
+      // Wait for Windows minimize / close / Win+D animation to finish before capturing Desktop
       if (!prev && effectiveOnDesktop) {
+        clearLastScreenBackdrop()
         if (!this._taskbarVisible) {
           this._taskbarDesktopReadyAt = Date.now() + 260
         } else {
           this._refreshTaskbarBackdrop(260)
         }
+        if (!win.isDestroyed() && this.config.get('appearance')?.surface === 'glass') {
+          this._islandDesktopReadyAt = Date.now() + 340
+          this._refreshIslandBackdrop(340)
+        }
       }
     })
 
     this._stopFgHwndWatch = native.watchForegroundHwnd(() => {
-      if (!win.isDestroyed() && this._islandVisible) {
-        // Active window changed (e.g. Alt+Tab while Notch is open): drop opacity briefly,
-        // wait 1 frame for DWM to paint the new window, recapture, and restore opacity.
-        win.setOpacity(0)
-        win.webContents.send('backdrop:wallpaper', null)
-        setTimeout(() => {
-          if (win.isDestroyed() || !this._islandVisible) return
-          void captureScreenBackdropForWindow(win, 250).finally(() => {
-            if (win.isDestroyed() || !this._islandVisible) return
-            win.setOpacity(1)
-          })
-        }, 30)
+      clearLastScreenBackdrop()
+      if (!win.isDestroyed() && this.config.get('appearance')?.surface === 'glass') {
+        if (this._islandVisible) {
+          // Active window changed or closed: wait for Windows close/minimize/Alt+Tab
+          // animation to finish so we never capture a ghost edge of the previous app.
+          this._refreshIslandBackdrop(340)
+        } else {
+          if (this._islandBackdropTimer) {
+            clearTimeout(this._islandBackdropTimer)
+            this._islandBackdropTimer = null
+          }
+          ++this._islandBackdropSeq
+          win.webContents.send('backdrop:wallpaper', null)
+        }
       }
       const tb = this.windows.taskbar
       if (tb && !tb.isDestroyed() && this._taskbarVisible && Date.now() >= this._taskbarDesktopReadyAt) {
@@ -518,19 +606,28 @@ export class WindowManager {
         cx <= notchX + this._islandW + 12
 
       const overNotch = this._islandVisible && inHitbox
-      const shouldBeVisible = this._onDesktop || atTopEdge || overNotch || this._islandH > 50
+      const desktopReady = this._onDesktop && Date.now() >= this._islandDesktopReadyAt
+      const shouldBeVisible = desktopReady || atTopEdge || overNotch || this._islandH > 50
 
       if (shouldBeVisible) {
         outsideSince = 0
         if (!this._islandVisible) {
           this._islandVisible = true
-          void captureScreenBackdropForWindow(win, 150).finally(() => {
-            if (win.isDestroyed() || !this._islandVisible) return
+          const isGlass = this.config.get('appearance')?.surface === 'glass'
+          if (!isGlass) {
             win.setAlwaysOnTop(true, 'screen-saver')
             win.moveTop()
             win.setOpacity(1)
             win.webContents.send('island:visibility', true)
-          })
+          } else {
+            void captureScreenBackdropForWindow(win, 120).finally(() => {
+              if (win.isDestroyed() || !this._islandVisible) return
+              win.setAlwaysOnTop(true, 'screen-saver')
+              win.moveTop()
+              win.setOpacity(1)
+              win.webContents.send('island:visibility', true)
+            })
+          }
         }
         // Only capture mouse events when cursor is actually over the notch/top trigger;
         // otherwise pass clicks through the transparent 520x276 canvas!
@@ -1129,16 +1226,8 @@ export class WindowManager {
   refreshGlassBackdrops(delayMs = 350): void {
     setTimeout(() => {
       const island = this.windows.island
-      if (island && !island.isDestroyed() && this._islandVisible) {
-        island.setOpacity(0)
-        island.webContents.send('backdrop:wallpaper', null)
-        setTimeout(() => {
-          if (island.isDestroyed() || !this._islandVisible) return
-          void captureScreenBackdropForWindow(island, 250).finally(() => {
-            if (island.isDestroyed() || !this._islandVisible) return
-            island.setOpacity(1)
-          })
-        }, 30)
+      if (island && !island.isDestroyed()) {
+        this._refreshIslandBackdrop(0)
       }
       const tb = this.windows.taskbar
       if (tb && !tb.isDestroyed() && this._taskbarVisible) {

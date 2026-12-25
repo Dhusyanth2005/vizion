@@ -274,8 +274,8 @@ export const Island: React.FC = () => {
   const glassLevel    = Math.max(0, Math.min(100, config.appearance.glassLevel ?? 100))
   const isHighGlass   = glassLevel >= 75
   const glassFactor   = glassLevel / 100
-  const notchBezel    = expanded ? 28 : 11
-  const notchScale    = expanded ? 76 : 70
+  const notchBezel    = expanded ? 42 : 14
+  const notchScale    = expanded ? 110 : 88
   const backdropWallpaper = useBackdropWallpaper(isGlass)
   const liquidGlass   = useGlassSurface({
     enabled: isGlass,
@@ -918,8 +918,8 @@ export const Island: React.FC = () => {
           // individual property completions don't re-enable refraction mid-spring.
         }}
         transition={expanded
-          ? { type: 'spring', stiffness: 420, damping: 30, mass: 0.75 }
-          : { type: 'spring', stiffness: 540, damping: 36, mass: 0.62 }
+          ? { type: 'spring', stiffness: 420, damping: 38, mass: 0.72 }
+          : { type: 'spring', stiffness: 540, damping: 42, mass: 0.62 }
         }
         style={{
           originX: '50%',
@@ -1125,6 +1125,7 @@ export const Island: React.FC = () => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1, transition: { delay: 0.08, duration: 0.16 } }}
               exit={{ opacity: 0, transition: { duration: 0.045 } }}
+              style={{ pointerEvents: glassAnimating ? 'none' : 'auto' }}
             >
               {/* Centered top icon tab bar */}
               <div className="panel-tabbar">

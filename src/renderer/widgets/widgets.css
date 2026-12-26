@@ -1,0 +1,782 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  pointer-events: none;
+}
+
+.widgets-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.desktop-widget {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: auto;
+  overflow: hidden;
+  isolation: isolate;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.28);
+  transition: box-shadow 0.16s ease;
+  will-change: transform;
+}
+
+.desktop-widget.is-dragging {
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.42);
+}
+
+.desktop-widget.is-glass {
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+
+.desktop-widget.is-glass .widget-title {
+  opacity: 0.9;
+}
+
+.desktop-widget.is-glass .w-cal-dow,
+.desktop-widget.is-glass .w-cal-mon,
+.desktop-widget.is-glass .w-cal-l,
+.desktop-widget.is-glass .w-cal-mdow {
+  opacity: 0.78;
+}
+
+.desktop-widget.is-glass .w-cal-week {
+  opacity: 0.95;
+}
+
+.desktop-widget.is-glass .todo-input,
+.desktop-widget.is-glass .todo-item,
+.desktop-widget.is-glass .w-pill-ico-circle,
+.desktop-widget.is-glass .w-cal-week,
+.desktop-widget.is-glass .w-cal-col:not(.is-today),
+.desktop-widget.is-glass .w-ring-day-pill:not(.is-today),
+.desktop-widget.is-glass .w-arc-day-pill:not(.is-today),
+.desktop-widget.is-glass .w-cal-month-grid {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.16) 0%, rgba(12, 14, 22, 0.78) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 12px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(12px) saturate(120%);
+  -webkit-backdrop-filter: blur(12px) saturate(120%);
+  color: #ffffff !important;
+}
+
+.desktop-widget.is-glass .w-cal-month-grid {
+  padding: 6px 8px;
+  border-radius: 12px;
+}
+
+.desktop-widget.is-glass .w-cal-mday {
+  height: 21px;
+}
+
+.desktop-widget.is-glass .todo-input::placeholder {
+  color: rgba(255, 255, 255, 0.58);
+}
+
+.widget-resize-handle {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  opacity: 0.32;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  z-index: 4;
+}
+
+.widget-resize-handle:hover {
+  opacity: 0.78;
+}
+
+.desktop-widget.is-pill .widget-resize-handle {
+  right: 16px;
+  bottom: 10px;
+}
+
+/* Dashboard-matched Calendar widget */
+.w-cal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.w-cal-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.w-cal-big-day {
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.w-cal-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.w-cal-dow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  opacity: 0.75;
+}
+
+.w-cal-mon {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.55;
+}
+
+.w-cal-week {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  opacity: 0.85;
+}
+
+.w-cal-strip {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.w-cal-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 2px;
+  border-radius: 9px;
+}
+
+.w-cal-l {
+  font-size: 9.5px;
+  font-weight: 600;
+  opacity: 0.55;
+}
+
+.w-cal-n {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.w-cal-col.is-today .w-cal-l,
+.w-cal-col.is-today .w-cal-n {
+  color: #111115;
+  opacity: 1;
+  font-weight: 700;
+}
+
+.w-cal-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+  margin-top: 8px;
+  align-content: start;
+}
+
+.w-cal-mdow {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.5;
+  padding-bottom: 2px;
+}
+
+.w-cal-mday {
+  font-size: 11.5px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  font-weight: 500;
+}
+
+.w-cal-mday.is-empty {
+  opacity: 0;
+}
+
+.w-cal-mday.is-today {
+  font-weight: 700;
+  color: #111115;
+}
+
+/* Dashboard-matched Weather widget */
+.w-weather-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  margin-bottom: auto;
+}
+
+.w-weather-temp {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.w-weather-cond {
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 5px;
+  opacity: 0.88;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ─── Ring Style Variants ───────────────────────────────────────────────── */
+.w-pill-weather {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 100%;
+  cursor: grab;
+}
+.w-pill-weather:active { cursor: grabbing; }
+.w-pill-ico-circle {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.w-pill-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 0;
+}
+.w-pill-temp {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.w-pill-cond {
+  font-size: 11px;
+  opacity: 0.85;
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* ─── SVG Art Weather Variant ───────────────────────────────────────────── */
+.w-svgart-weather {
+  position: relative;
+  margin: -13px -15px;
+  width: calc(100% + 30px);
+  height: calc(100% + 26px);
+  cursor: grab;
+  overflow: hidden;
+}
+.w-svgart-weather:active { cursor: grabbing; }
+.w-svgart-info {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
+}
+.w-svgart-weather.is-dark .w-svgart-info {
+  text-shadow: none;
+}
+.w-svgart-city {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.92;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.w-svgart-temp {
+  display: block;
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1.1;
+  margin-top: 4px;
+  letter-spacing: -0.03em;
+}
+.w-svgart-lbl {
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 2px;
+  opacity: 0.92;
+}
+
+/* ─── Transparent Date & Time Widget ────────────────────────────────────── */
+@font-face {
+  font-family: "Anurati";
+  src: url("./Anurati-Regular.otf") format("opentype");
+  font-display: swap;
+}
+
+.desktop-widget.is-transparent {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 6px 12px;
+}
+
+.desktop-widget.is-transparent .widget-resize-handle {
+  opacity: 0;
+  color: #ffffff;
+}
+
+.desktop-widget.is-transparent:hover .widget-resize-handle {
+  opacity: 0.55;
+}
+
+.w-datetime-wrap {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-family: "Anurati", "Inter", "Segoe UI", sans-serif;
+  text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.7);
+  cursor: grab;
+  user-select: none;
+}
+
+.w-datetime-wrap:active {
+  cursor: grabbing;
+}
+
+.w-datetime-day {
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  line-height: 1.08;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.w-datetime-date {
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  margin-top: 0.45em;
+  text-transform: uppercase;
+  opacity: 0.95;
+  white-space: nowrap;
+}
+
+.w-datetime-time {
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  margin-top: 0.45em;
+  padding: 0.15em 0.5em;
+  opacity: 0.92;
+  white-space: nowrap;
+}
+
+.w-ring-cal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: grab;
+}
+.w-ring-cal-top:active { cursor: grabbing; }
+.w-ring-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.w-ring-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.w-ring-day {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.w-ring-sub {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  opacity: 0.72;
+  margin-top: 2px;
+}
+.w-ring-left-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  line-height: 1.15;
+}
+.w-ring-days-num {
+  font-size: 22px;
+  font-weight: 700;
+}
+.w-ring-days-lbl {
+  font-size: 10.5px;
+  opacity: 0.68;
+  margin-top: 2px;
+}
+.w-ring-week-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 8px;
+}
+.w-ring-day-pill {
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 600;
+}
+.w-ring-day-pill.is-today {
+  border-color: transparent;
+  color: #111115;
+  font-weight: 700;
+}
+
+/* ─── Arc Calendar Variant ──────────────────────────────────────────────── */
+.w-arc-cal-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  cursor: grab;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.w-arc-cal-title:active { cursor: grabbing; }
+
+.w-arc-week-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+  align-items: start;
+  margin-top: 10px;
+  flex: 1;
+}
+
+.w-arc-day-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 46px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.w-arc-day-pill.is-today {
+  border-color: transparent;
+  color: #111115;
+}
+
+.w-arc-day-l {
+  font-size: 9.5px;
+  font-weight: 600;
+  opacity: 0.72;
+  line-height: 1;
+}
+
+.w-arc-day-n {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.w-arc-day-pill.is-today .w-arc-day-l,
+.w-arc-day-pill.is-today .w-arc-day-n {
+  color: #111115;
+  opacity: 1;
+}
+
+.w-ring-todo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  cursor: grab;
+}
+.w-ring-todo-head:active { cursor: grabbing; }
+.w-ring-todo-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+.w-ring-todo-sub {
+  font-size: 11px;
+  opacity: 0.62;
+  margin-top: 2px;
+}
+.w-ring-todo-form {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: auto;
+  padding-top: 6px;
+}
+.w-ring-todo-input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border-radius: 999px;
+  padding: 0 12px;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+}
+.w-ring-todo-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  color: #111115;
+}
+
+.widget-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  cursor: grab;
+}
+
+.widget-head:active {
+  cursor: grabbing;
+}
+
+.widget-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+
+.widget-grip {
+  opacity: 0.38;
+  display: flex;
+  align-items: center;
+}
+
+.weather-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.weather-temp {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.weather-cond {
+  font-size: 12.5px;
+  font-weight: 500;
+  margin-top: 4px;
+  opacity: 0.86;
+}
+
+.weather-city {
+  font-size: 11px;
+  opacity: 0.62;
+  margin-top: 2px;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 3px;
+  text-align: center;
+}
+
+.cal-dow {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.5;
+  padding-bottom: 3px;
+}
+
+.cal-day {
+  font-size: 11.5px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  font-weight: 500;
+}
+
+.cal-day.is-empty {
+  opacity: 0;
+}
+
+.cal-day.is-today {
+  font-weight: 700;
+  color: #111115;
+}
+
+.todo-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.todo-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border-radius: 8px;
+  padding: 0 9px;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+}
+
+.todo-add-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  color: #111115;
+}
+
+.todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 155px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.todo-list::-webkit-scrollbar {
+  display: none;
+}
+
+.todo-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.todo-check {
+  width: 15px;
+  height: 15px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.todo-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.todo-text.is-done {
+  text-decoration: line-through;
+  opacity: 0.48;
+}
+
+.todo-del {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  opacity: 0.42;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  color: inherit;
+}
+
+.todo-del:hover {
+  opacity: 0.9;
+}

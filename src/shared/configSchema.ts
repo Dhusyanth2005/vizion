@@ -169,6 +169,32 @@ export interface WallpaperConfig {
   pauseOnBattery: boolean
 }
 
+export type WidgetStyleId = 'default' | 'ring' | 'arc' | 'svgart'
+
+export interface WidgetPlacement {
+  enabled: boolean
+  x: number
+  y: number
+  w?: number
+  h?: number
+  style?: WidgetStyleId
+  textColor?: string
+}
+
+export interface TodoItem {
+  id: string
+  text: string
+  done: boolean
+}
+
+export interface WidgetsConfig {
+  weather: WidgetPlacement
+  calendar: WidgetPlacement
+  todo: WidgetPlacement
+  datetime: WidgetPlacement
+  todos: TodoItem[]
+}
+
 export interface AppConfig {
   taskbar: TaskbarConfig
   island: IslandConfig
@@ -176,6 +202,7 @@ export interface AppConfig {
   notch: NotchConfig
   launchpad: LaunchpadConfig
   wallpaper: WallpaperConfig
+  widgets: WidgetsConfig
   hideWindowsTaskbar: boolean
   launchAtStartup: boolean
   theme: 'dark' | 'light' | 'auto'
@@ -243,6 +270,13 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     pauseOnFullscreen: true,
     pauseOnMaximized: true,
     pauseOnBattery: false,
+  },
+  widgets: {
+    weather: { enabled: false, x: 36, y: 76 },
+    calendar: { enabled: false, x: 36, y: 210 },
+    todo: { enabled: false, x: 36, y: 448 },
+    datetime: { enabled: false, x: 520, y: 90 },
+    todos: [],
   },
   hideWindowsTaskbar: true,
   launchAtStartup: false,

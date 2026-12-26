@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import './island.css'
 import FileTypeIcon from './FileTypeIcon'
+import { WeatherArtSvg, WEATHER_ART_THEMES, resolveWeatherArtKind } from '../shared/WeatherArt'
 
 interface MediaInfo {
   title: string; artist: string; album: string
@@ -1480,74 +1481,20 @@ export const Island: React.FC = () => {
                             const tempStr = m ? m[1].replace(/\s+/g, '') : '--°'
                             const condStr = m ? m[2] : weatherText
                             const tempNum = m ? parseInt(m[1], 10) : NaN
-                            const low = condStr.toLowerCase()
-                            const hr = new Date().getHours()
-                            const isNight = hr < 6 || hr >= 18
-                            const isStorm = /storm|thunder/.test(low)
-                            const isRain = /rain|drizzle|shower/.test(low)
-                            const isSnow = /snow|sleet|ice/.test(low)
-                            const isCloud = /cloud|fog|mist|overcast/.test(low)
-
-                            let bg = 'linear-gradient(135deg, #2563eb 0%, #38bdf8 60%, #0ea5e9 100%)'
-                            let border = 'rgba(125, 211, 252, 0.32)'
-                            let WeatherIco = Sun
-                            let icoColor = '#fde047'
-
-                            if (isNight) {
-                              if (isStorm) {
-                                bg = 'linear-gradient(135deg, #1e1b4b 0%, #0f172a 60%, #05070c 100%)'
-                                border = 'rgba(129, 140, 248, 0.25)'
-                                WeatherIco = CloudLightning
-                                icoColor = '#fde047'
-                              } else if (isRain) {
-                                bg = 'linear-gradient(135deg, #0c192c 0%, #111827 60%, #05070c 100%)'
-                                border = 'rgba(96, 165, 250, 0.22)'
-                                WeatherIco = CloudRain
-                                icoColor = '#93c5fd'
-                              } else if (isSnow) {
-                                bg = 'linear-gradient(135deg, #1e293b 0%, #0f172a 60%, #09090b 100%)'
-                                border = 'rgba(226, 232, 240, 0.22)'
-                                WeatherIco = CloudSnow
-                                icoColor = '#e2e8f0'
-                              } else if (isCloud) {
-                                bg = 'linear-gradient(135deg, #1e293b 0%, #18181b 60%, #09090b 100%)'
-                                border = 'rgba(255, 255, 255, 0.14)'
-                                WeatherIco = Cloud
-                                icoColor = '#cbd5e1'
-                              } else {
-                                bg = 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 58%, #09090b 100%)'
-                                border = 'rgba(165, 180, 252, 0.24)'
-                                WeatherIco = Moon
-                                icoColor = '#fef08a'
-                              }
-                            } else {
-                              if (isStorm) {
-                                bg = 'linear-gradient(135deg, #312e81 0%, #1e1b4b 60%, #09090b 100%)'
-                                border = 'rgba(129, 140, 248, 0.28)'
-                                WeatherIco = CloudLightning
-                                icoColor = '#fde047'
-                              } else if (isRain) {
-                                bg = 'linear-gradient(135deg, #1b4b84 0%, #132c50 58%, #0c1729 100%)'
-                                border = 'rgba(96, 165, 250, 0.25)'
-                                WeatherIco = CloudRain
-                                icoColor = '#bfdbfe'
-                              } else if (isSnow) {
-                                bg = 'linear-gradient(135deg, #475569 0%, #334155 60%, #1e293b 100%)'
-                                border = 'rgba(226, 232, 240, 0.28)'
-                                WeatherIco = CloudSnow
-                                icoColor = '#f8fafc'
-                              } else if (isCloud) {
-                                bg = 'linear-gradient(135deg, #475569 0%, #334155 58%, #1e293b 100%)'
-                                border = 'rgba(148, 163, 184, 0.26)'
-                                WeatherIco = CloudSun
-                                icoColor = '#e2e8f0'
-                              }
-                            }
+                            const artKind = resolveWeatherArtKind(condStr)
+                            const artTheme = WEATHER_ART_THEMES[artKind]
+                            const isDark = Boolean(artTheme.dark)
 
                             return (
-                              <div className="dash-card weather-card" style={{ background: bg, borderColor: border }}>
+                              <div
+                                className={`dash-card weather-card${isDark ? ' is-dark' : ''}`}
+                                style={{
+                                  background: `linear-gradient(${artTheme.top}, ${artTheme.bottom})`,
+                                  borderColor: isDark ? 'rgba(16, 37, 74, 0.18)' : 'rgba(255, 255, 255, 0.22)',
+                                }}
+                              >
+                                <WeatherArtSvg kind={artKind} />
                                 <div className="weather-top">
-                                  <WeatherIco size={28} strokeWidth={1.7} className="weather-icon" style={{ color: icoColor }} />
                                   <span className="weather-temp">{tempStr}</span>
                                 </div>
                                 <div className="weather-bottom">

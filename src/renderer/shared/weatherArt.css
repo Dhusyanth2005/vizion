@@ -1,0 +1,80 @@
+.wa-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.wa-rain {
+  animation: wa-rain 0.7s linear infinite;
+}
+
+.wa-snow {
+  animation: wa-snow 4s linear infinite;
+}
+
+.wa-drift {
+  animation: wa-drift 7s ease-in-out infinite alternate;
+}
+
+.wa-glow {
+  animation: wa-glow 3s ease-in-out infinite alternate;
+}
+
+.wa-flash {
+  animation: wa-flash 4s infinite;
+}
+
+@keyframes wa-rain {
+  from {
+    transform: translate(8px, -24px);
+  }
+  to {
+    transform: translate(-8px, 24px);
+  }
+}
+
+@keyframes wa-snow {
+  from {
+    transform: translateY(-40px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes wa-drift {
+  to {
+    transform: translateX(-18px);
+  }
+}
+
+@keyframes wa-glow {
+  from {
+    opacity: 0.55;
+  }
+}
+
+@keyframes wa-flash {
+  0%,
+  88%,
+  94%,
+  100% {
+    opacity: 1;
+  }
+  91%,
+  97% {
+    opacity: 0.15;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wa-rain,
+  .wa-snow,
+  .wa-drift,
+  .wa-glow,
+  .wa-flash {
+    animation: none !important;
+  }
+}

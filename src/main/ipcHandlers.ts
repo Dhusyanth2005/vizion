@@ -262,10 +262,12 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
   ipcMain.handle('config:get',    (_e, key: string) => config.get(key as any))
   ipcMain.handle('config:set',    (_e, key: string, value: any) => {
     config.set(key as any, value)
+    if (key === 'widgets') void wm.syncWidgetsWindow()
     return broadcastConfig()
   })
   ipcMain.handle('config:patch',  (_e, partial: any) => {
     config.patch(partial || {})
+    if (partial?.widgets) void wm.syncWidgetsWindow()
     if (partial?.notch?.titleCardArt === false && config.get('appearance')?.surface === 'glass') {
       wm.refreshGlassBackdrops(50)
     }
@@ -320,28 +322,53 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
     return { cpu, ram }
   })
   let weatherCache: { text: string; ts: number } | null = null
+  let geoCache: { lat: number; lon: number; city: string } | null = null
   ipcMain.handle('system:weather', async () => {
     if (weatherCache && Date.now() - weatherCache.ts < 10 * 60_000) return weatherCache.text
     try {
       const fn = net?.fetch ? net.fetch.bind(net) : fetch
-      let lat = 0, lon = 0, city = ''
-      try {
-        const gRes = await fn('https://ipwho.is/', { signal: AbortSignal.timeout(4500) })
-        if (gRes.ok) {
-          const g: any = await gRes.json()
-          if (g?.success && typeof g.latitude === 'number') {
-            lat = g.latitude; lon = g.longitude; city = g.city || ''
-          }
-        }
-      } catch { /* ignore */ }
+      let lat = geoCache?.lat ?? 0
+      let lon = geoCache?.lon ?? 0
+      let city = geoCache?.city ?? ''
       if (!lat && !lon) {
-        const gRes2 = await fn('http://ip-api.com/json/?fields=city,lat,lon', { signal: AbortSignal.timeout(4500) })
-        if (gRes2.ok) {
-          const g2: any = await gRes2.json()
-          if (typeof g2?.lat === 'number') { lat = g2.lat; lon = g2.lon; city = g2.city || '' }
-        }
+        try {
+          const gRes = await fn('https://ipinfo.io/json', { signal: AbortSignal.timeout(4500) })
+          if (gRes.ok) {
+            const g: any = await gRes.json()
+            if (typeof g?.loc === 'string' && g.loc.includes(',')) {
+              const [la, lo] = g.loc.split(',').map(Number)
+              if (Number.isFinite(la) && Number.isFinite(lo)) {
+                lat = la; lon = lo; city = g.city || ''
+              }
+            }
+          }
+        } catch { /* ignore */ }
+      }
+      if (!lat && !lon) {
+        try {
+          const gRes2 = await fn('https://get.geojs.io/v1/ip/geo.json', { signal: AbortSignal.timeout(4500) })
+          if (gRes2.ok) {
+            const g2: any = await gRes2.json()
+            const la = Number(g2?.latitude), lo = Number(g2?.longitude)
+            if (Number.isFinite(la) && Number.isFinite(lo)) {
+              lat = la; lon = lo; city = g2.city || ''
+            }
+          }
+        } catch { /* ignore */ }
+      }
+      if (!lat && !lon) {
+        try {
+          const gRes3 = await fn('https://ipwho.is/', { signal: AbortSignal.timeout(4500) })
+          if (gRes3.ok) {
+            const g3: any = await gRes3.json()
+            if (g3?.success && typeof g3.latitude === 'number') {
+              lat = g3.latitude; lon = g3.longitude; city = g3.city || ''
+            }
+          }
+        } catch { /* ignore */ }
       }
       if (!lat && !lon) return null
+      geoCache = { lat, lon, city }
       const wRes = await fn(
         `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code`,
         { signal: AbortSignal.timeout(4500) }
@@ -450,8 +477,13 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
   ipcMain.handle('focus:open', (_e, mins: number, secLeft: number) => wm.openFocusWindow(mins, secLeft))
   ipcMain.handle('focus:close', (_e, state?: { mins: number; secLeft: number; running: boolean }) => wm.closeFocusWindow(state))
   ipcMain.handle('system:wallpaper', () => native.getDesktopWallpaper())
+  ipcMain.on('widgets:ignoreMouse', (_e, ignore: boolean) => {
+    wm.setWidgetsMouseIgnore(Boolean(ignore))
+  })
+
   ipcMain.handle('app:quit', () => {
     wm.destroyWallpaperWindow()
+    wm.destroyWidgetsWindow()
     for (const w of BrowserWindow.getAllWindows()) {
       if (!w.isDestroyed()) w.hide()
     }
@@ -571,7 +603,6 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
     if (payload.mode === 'system') {
       config.patch({ wallpaper: { ...current, mode: 'system', path: '' } })
       wm.destroyWallpaperWindow()
-      wm.refreshGlassBackdrops(300)
       return { ok: true, mode: 'system' }
     }
     const targetPath = payload.path ?? current.path
@@ -580,12 +611,10 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
       wm.destroyWallpaperWindow()
       const ok = await native.setStaticWallpaper(targetPath)
       config.patch({ wallpaper: { ...current, mode: 'image', path: targetPath } })
-      wm.refreshGlassBackdrops(300)
       return { ok, mode: 'image' }
     }
     config.patch({ wallpaper: { ...current, mode: 'video', path: targetPath } })
     await wm.syncWallpaper()
-    wm.refreshGlassBackdrops(500)
     return { ok: true, mode: 'video' }
   })
   ipcMain.handle('wallpaper:sync', async () => {

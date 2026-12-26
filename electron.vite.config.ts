@@ -22,7 +22,8 @@ export default defineConfig({
           settings: resolve(__dirname, 'src/preload/settings.ts'),
           launchpad: resolve(__dirname, 'src/preload/launchpad.ts'),
           focus: resolve(__dirname, 'src/preload/focus.ts'),
-          wallpaper: resolve(__dirname, 'src/preload/wallpaper.ts')
+          wallpaper: resolve(__dirname, 'src/preload/wallpaper.ts'),
+          widgets: resolve(__dirname, 'src/preload/widgets.ts')
         }
       }
     }
@@ -44,7 +45,8 @@ export default defineConfig({
           settings: resolve(__dirname, 'src/renderer/settings/index.html'),
           launchpad: resolve(__dirname, 'src/renderer/launchpad/index.html'),
           focus: resolve(__dirname, 'src/renderer/focus/index.html'),
-          wallpaper: resolve(__dirname, 'src/renderer/wallpaper/index.html')
+          wallpaper: resolve(__dirname, 'src/renderer/wallpaper/index.html'),
+          widgets: resolve(__dirname, 'src/renderer/widgets/index.html')
         },
         output: {
           // Keep each window's HTML in its own folder so loadFile() paths match

@@ -13,6 +13,7 @@ export interface WindowRefs {
   launchpad: BrowserWindow | null
   focus: BrowserWindow | null
   wallpaper: BrowserWindow | null
+  widgets: BrowserWindow | null
 }
 
 export class WindowManager {
@@ -23,7 +24,8 @@ export class WindowManager {
     settings: null,
     launchpad: null,
     focus: null,
-    wallpaper: null
+    wallpaper: null,
+    widgets: null
   }
 
   private _taskbarAutoHideTimer: ReturnType<typeof setTimeout> | null = null
@@ -39,6 +41,10 @@ export class WindowManager {
   private _stopFgWatch: (() => void) | null = null
   private _stopFgHwndWatch: (() => void) | null = null
   private _onDesktop = false
+  private _screenLocked = false
+  private _widgetsBackdropTimer: ReturnType<typeof setTimeout> | null = null
+  private _widgetsBackdropSeq = 0
+  private _glassBackdropTimer: ReturnType<typeof setTimeout> | null = null
   private _taskbarDesktopReadyAt = 0
   private _islandDesktopReadyAt = 0
   private _islandVisible = false
@@ -63,6 +69,7 @@ export class WindowManager {
     await Promise.all([
       this.createTaskbarWindow(),
       this.createIslandWindow(),
+      this.syncWidgetsWindow(),
     ])
   }
 
@@ -142,9 +149,76 @@ export class WindowManager {
     return win
   }
 
+  private _refreshWidgetsBackdrop(delayMs = 0): void {
+    const widgets = this.windows.widgets
+    if (!widgets || widgets.isDestroyed() || this._screenLocked) return
+    if (this._widgetsBackdropTimer) {
+      clearTimeout(this._widgetsBackdropTimer)
+      this._widgetsBackdropTimer = null
+    }
+    const seq = ++this._widgetsBackdropSeq
+    const wasVisible = widgets.isVisible() && widgets.getOpacity() > 0
+    clearLastScreenBackdrop()
+    widgets.webContents.send('backdrop:wallpaper', null)
+
+    const doCapture = () => {
+      this._widgetsBackdropTimer = null
+      if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || this._screenLocked || !this._onDesktop) return
+      const needsHide = widgets.isVisible() && widgets.getOpacity() > 0
+      if (needsHide) widgets.setOpacity(0)
+      const captureNow = () => {
+        if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || this._screenLocked || !this._onDesktop) return
+        void captureScreenBackdropForWindow(widgets, 250).finally(() => {
+          if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || !this._onDesktop) return
+          if (wasVisible || needsHide || this._onDesktop) widgets.setOpacity(1)
+        })
+      }
+      if (needsHide) {
+        this._widgetsBackdropTimer = setTimeout(() => {
+          this._widgetsBackdropTimer = null
+          captureNow()
+        }, 48)
+      } else {
+        captureNow()
+      }
+    }
+
+    if (delayMs <= 0) {
+      doCapture()
+    } else {
+      const waitBeforeHide = Math.max(0, delayMs - 48)
+      if (waitBeforeHide === 0) {
+        doCapture()
+      } else {
+        this._widgetsBackdropTimer = setTimeout(doCapture, waitBeforeHide)
+      }
+    }
+  }
+
+  setScreenLocked(locked: boolean): void {
+    this._screenLocked = locked
+    clearLastScreenBackdrop()
+    if (locked) {
+      if (this._islandBackdropTimer) { clearTimeout(this._islandBackdropTimer); this._islandBackdropTimer = null }
+      if (this._taskbarBackdropTimer) { clearTimeout(this._taskbarBackdropTimer); this._taskbarBackdropTimer = null }
+      if (this._widgetsBackdropTimer) { clearTimeout(this._widgetsBackdropTimer); this._widgetsBackdropTimer = null }
+      if (this._glassBackdropTimer) { clearTimeout(this._glassBackdropTimer); this._glassBackdropTimer = null }
+      ++this._islandBackdropSeq
+      ++this._taskbarBackdropSeq
+      ++this._widgetsBackdropSeq
+      for (const key of ['island', 'taskbar', 'widgets'] as const) {
+        const w = this.windows[key]
+        if (w && !w.isDestroyed()) w.webContents.send('backdrop:wallpaper', null)
+      }
+    } else if (this.config.get('appearance')?.surface === 'glass') {
+      // Wait for Windows unlock fade & live wallpaper to paint before recapturing
+      this.refreshGlassBackdrops(750)
+    }
+  }
+
   private _refreshIslandBackdrop(delayMs = 0): void {
     const island = this.windows.island
-    if (!island || island.isDestroyed()) return
+    if (!island || island.isDestroyed() || this._screenLocked) return
     if (this._islandBackdropTimer) {
       clearTimeout(this._islandBackdropTimer)
       this._islandBackdropTimer = null
@@ -196,7 +270,7 @@ export class WindowManager {
 
   private _refreshTaskbarBackdrop(delayMs = 0): void {
     const tb = this.windows.taskbar
-    if (!tb || tb.isDestroyed()) return
+    if (!tb || tb.isDestroyed() || this._screenLocked) return
     if (this._taskbarBackdropTimer) {
       clearTimeout(this._taskbarBackdropTimer)
       this._taskbarBackdropTimer = null
@@ -526,6 +600,17 @@ export class WindowManager {
             tb.webContents.send('backdrop:wallpaper', null)
           }
         }
+        const wg = this.windows.widgets
+        if (wg && !wg.isDestroyed()) {
+          if (this._widgetsBackdropTimer) {
+            clearTimeout(this._widgetsBackdropTimer)
+            this._widgetsBackdropTimer = null
+          }
+          ++this._widgetsBackdropSeq
+          wg.setOpacity(0)
+          wg.setIgnoreMouseEvents(true, { forward: true })
+          wg.webContents.send('backdrop:wallpaper', null)
+        }
       }
       // Wait for Windows minimize / close / Win+D animation to finish before capturing Desktop
       if (!prev && effectiveOnDesktop) {
@@ -538,6 +623,17 @@ export class WindowManager {
         if (!win.isDestroyed() && this.config.get('appearance')?.surface === 'glass') {
           this._islandDesktopReadyAt = Date.now() + 340
           this._refreshIslandBackdrop(340)
+          this._refreshWidgetsBackdrop(360)
+        } else {
+          const wg = this.windows.widgets
+          if (wg && !wg.isDestroyed()) {
+            const seq = ++this._widgetsBackdropSeq
+            setTimeout(() => {
+              if (seq === this._widgetsBackdropSeq && !wg.isDestroyed() && this._onDesktop && !this._screenLocked) {
+                wg.setOpacity(1)
+              }
+            }, 340)
+          }
         }
       }
     })
@@ -1246,8 +1342,108 @@ export class WindowManager {
     }
   }
 
+  destroyWidgetsWindow(): void {
+    const win = this.windows.widgets
+    if (win && !win.isDestroyed()) {
+      win.destroy()
+    }
+    this.windows.widgets = null
+  }
+
+  async syncWidgetsWindow(): Promise<void> {
+    const wcfg = this.config.get('widgets')
+    const anyEnabled = Boolean(
+      wcfg?.weather?.enabled || wcfg?.calendar?.enabled || wcfg?.todo?.enabled || wcfg?.datetime?.enabled
+    )
+    if (!anyEnabled) {
+      this.destroyWidgetsWindow()
+      return
+    }
+    if (this.windows.widgets && !this.windows.widgets.isDestroyed()) {
+      return
+    }
+    const { x, y, width, height } = screen.getPrimaryDisplay().workArea
+    const win = new BrowserWindow({
+      x,
+      y,
+      width,
+      height,
+      transparent: true,
+      backgroundColor: '#00000000',
+      frame: false,
+      alwaysOnTop: false,
+      skipTaskbar: true,
+      resizable: false,
+      hasShadow: false,
+      focusable: true,
+      webPreferences: {
+        preload: join(__dirname, '../preload/widgets.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+      },
+    })
+    // Keep opacity at 0 until did-finish-load + backdrop capture finishes so
+    // Windows DWM never flashes a 1-frame solid gray window on startup.
+    win.setOpacity(0)
+    win.setIgnoreMouseEvents(true, { forward: true })
+    win.setVisibleOnAllWorkspaces(true)
+    win.removeMenu()
+
+    if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+      win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/widgets/index.html`)
+    } else {
+      win.loadFile(join(__dirname, '../renderer/widgets/index.html'))
+    }
+
+    win.webContents.once('did-finish-load', () => {
+      if (win.isDestroyed() || !this._onDesktop || this._screenLocked) return
+      if (this.config.get('appearance')?.surface === 'glass') {
+        void captureScreenBackdropForWindow(win, 250).finally(() => {
+          if (!win.isDestroyed() && this._onDesktop && !this._screenLocked) {
+            setTimeout(() => {
+              if (!win.isDestroyed() && this._onDesktop && !this._screenLocked) win.setOpacity(1)
+            }, 48)
+          }
+        })
+      } else {
+        setTimeout(() => {
+          if (!win.isDestroyed() && this._onDesktop && !this._screenLocked) win.setOpacity(1)
+        }, 48)
+      }
+    })
+    win.on('closed', () => {
+      this.windows.widgets = null
+    })
+    this.windows.widgets = win
+  }
+
+  setWidgetsMouseIgnore(ignore: boolean): void {
+    const w = this.windows.widgets
+    if (!w || w.isDestroyed()) return
+    const effectiveIgnore = !this._onDesktop || w.getOpacity() === 0 ? true : ignore
+    w.setIgnoreMouseEvents(effectiveIgnore, { forward: true })
+  }
+
   refreshGlassBackdrops(delayMs = 350): void {
-    setTimeout(() => {
+    if (this.config.get('appearance')?.surface !== 'glass') return
+    if (this._glassBackdropTimer) {
+      clearTimeout(this._glassBackdropTimer)
+      this._glassBackdropTimer = null
+    }
+    this._glassBackdropTimer = setTimeout(() => {
+      this._glassBackdropTimer = null
+      if (this._screenLocked || this.config.get('appearance')?.surface !== 'glass') return
+      const settings = this.windows.settings
+      const hidSettings = !!(
+        settings &&
+        !settings.isDestroyed() &&
+        settings.isVisible() &&
+        settings.getOpacity() > 0
+      )
+      if (hidSettings) {
+        settings!.setOpacity(0)
+      }
       const island = this.windows.island
       if (island && !island.isDestroyed()) {
         this._refreshIslandBackdrop(0)
@@ -1255,6 +1451,15 @@ export class WindowManager {
       const tb = this.windows.taskbar
       if (tb && !tb.isDestroyed() && this._taskbarVisible) {
         this._refreshTaskbarBackdrop(0)
+      }
+      const widgets = this.windows.widgets
+      if (widgets && !widgets.isDestroyed()) {
+        this._refreshWidgetsBackdrop(0)
+      }
+      if (hidSettings) {
+        setTimeout(() => {
+          if (!settings!.isDestroyed()) settings!.setOpacity(1)
+        }, 340)
       }
     }, delayMs)
   }

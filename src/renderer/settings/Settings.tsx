@@ -869,7 +869,7 @@ export const Settings: React.FC = () => {
                 </div>
               </div>
             )
-          })() : tab !== 'general' && tab !== 'wallpaper' && (() => {
+          })() : tab !== 'general' && tab !== 'wallpaper' && tab !== 'widget' && (() => {
             const isNotch = notchMode === 'notch'
             const ear = 14
             const restW = showRestingTitle ? (isNotch ? 240 : 220) : (isNotch ? 148 : 128)
@@ -1673,7 +1673,535 @@ export const Settings: React.FC = () => {
                   />
                 </div>
               </div>
-            ) : tab === 'wallpaper' ? (() => {
+            ) : tab === 'widget' ? (() => {
+              const wcfg = config.widgets
+              const widgetList: {
+                key: 'weather' | 'calendar' | 'todo' | 'datetime'
+                label: string
+                desc: string
+                defaultX: number
+                defaultY: number
+                preview: React.ReactNode
+                ringPreview?: React.ReactNode
+                arcPreview?: React.ReactNode
+                svgartPreview?: React.ReactNode
+              }[] = [
+                {
+                  key: 'weather',
+                  label: 'Weather widget',
+                  desc: 'Live temperature, condition, and city on your desktop.',
+                  defaultX: 36,
+                  defaultY: 76,
+                  preview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: 'linear-gradient(135deg, #2563eb 0%, #38bdf8 60%, #0ea5e9 100%)',
+                        border: '1px solid rgba(125,211,252,0.35)',
+                        padding: '7px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        color: '#fff',
+                      }}
+                    >
+                      <div style={{ fontSize: 8.5, fontWeight: 700, letterSpacing: '0.06em', opacity: 0.85 }}>
+                        WEATHER
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div>
+                          <div style={{ fontSize: 16, fontWeight: 700, lineHeight: 1 }}>26°</div>
+                          <div style={{ fontSize: 8.5, opacity: 0.88, marginTop: 2 }}>Clear</div>
+                        </div>
+                        <div style={{ width: 16, height: 16, borderRadius: '50%', background: '#fde047' }} />
+                      </div>
+                    </div>
+                  ),
+                  ringPreview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: '100%',
+                          height: 44,
+                          borderRadius: 999,
+                          background: 'linear-gradient(135deg, #1e1b4b 0%, #0f172a 100%)',
+                          border: '1px solid rgba(165,180,252,0.28)',
+                          padding: '0 10px 0 6px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          color: '#fff',
+                        }}
+                      >
+                        <div style={{ width: 28, height: 28, borderRadius: '50%', background: 'rgba(255,255,255,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <div style={{ width: 12, height: 12, borderRadius: '50%', border: '2px solid #e0e7ff' }} />
+                        </div>
+                        <div style={{ textAlign: 'right', lineHeight: 1.1 }}>
+                          <div style={{ fontSize: 14, fontWeight: 700 }}>25°</div>
+                          <div style={{ fontSize: 7.5, opacity: 0.78 }}>Clear</div>
+                        </div>
+                      </div>
+                    </div>
+                  ),
+                  svgartPreview: (
+                    <div
+                      style={{
+                        position: 'relative',
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        overflow: 'hidden',
+                        background: 'linear-gradient(#1565c0, #4aa8e8)',
+                        padding: '8px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'center',
+                        color: '#fff',
+                      }}
+                    >
+                      <svg
+                        viewBox="0 0 320 160"
+                        preserveAspectRatio="xMidYMid slice"
+                        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+                        aria-hidden="true"
+                      >
+                        <circle cx="252" cy="56" r="46" fill="#fff3b0" opacity="0.24" />
+                        <circle cx="252" cy="56" r="28" fill="#ffd43b" />
+                        <path d="M0 132Q80 100 170 134T320 118V160H0Z" fill="#2f8f6b" />
+                        <path d="M0 148Q110 122 210 150T320 140V160H0Z" fill="#1d6b50" />
+                      </svg>
+                      <div style={{ position: 'relative', zIndex: 1, lineHeight: 1.1 }}>
+                        <div style={{ fontSize: 7.5, opacity: 0.9 }}>Thanjavur</div>
+                        <div style={{ fontSize: 17, fontWeight: 700, marginTop: 1 }}>25°</div>
+                        <div style={{ fontSize: 7.5, fontWeight: 600 }}>Sunny</div>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'calendar',
+                  label: 'Calendar widget',
+                  desc: 'Week strip by default; drag the bottom-right corner taller to expand into the full month.',
+                  defaultX: 36,
+                  defaultY: 210,
+                  preview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: activeSurface.bg,
+                        border: activeSurface.border,
+                        padding: '7px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        color: activeSurface.text,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+                          <span style={{ fontSize: 15, fontWeight: 700, lineHeight: 1 }}>{new Date().getDate()}</span>
+                          <span style={{ fontSize: 8, opacity: 0.65 }}>WEEK</span>
+                        </div>
+                        <span style={{ fontSize: 8, padding: '1px 5px', borderRadius: 99, background: isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.1)' }}>
+                          Strip
+                        </span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
+                        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              height: 18,
+                              borderRadius: 4,
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              fontSize: 8,
+                              fontWeight: 700,
+                              background: idx === new Date().getDay() ? effectiveAccent : 'transparent',
+                              color: idx === new Date().getDay() ? '#111115' : activeSurface.subText,
+                            }}
+                          >
+                            {d}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ),
+                  ringPreview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: activeSurface.bg,
+                        border: activeSurface.border,
+                        padding: '6px 9px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        color: activeSurface.text,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ width: 30, height: 30, borderRadius: '50%', border: `2.5px solid ${effectiveAccent}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 700 }}>
+                          {new Date().getDate()}
+                        </div>
+                        <div style={{ textAlign: 'right', lineHeight: 1.1 }}>
+                          <div style={{ fontSize: 11, fontWeight: 700, color: effectiveAccent }}>5</div>
+                          <div style={{ fontSize: 7, opacity: 0.65 }}>days left</div>
+                        </div>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2 }}>
+                        {Array.from({ length: 7 }).map((_, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              height: 11,
+                              borderRadius: 999,
+                              background: idx === 6 ? effectiveAccent : 'transparent',
+                              border: idx === 6 ? 'none' : `1px solid ${isLight ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.2)'}`,
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ),
+                  arcPreview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: activeSurface.bg,
+                        border: activeSurface.border,
+                        padding: '7px 9px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        color: activeSurface.text,
+                      }}
+                    >
+                      <div style={{ fontSize: 7.5, fontWeight: 700, opacity: 0.9 }}>Saturday, 26 December</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 2, alignItems: 'start', height: 34 }}>
+                        {[10, 5, 2, 0, 2, 5, 10].map((dy, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              height: 20,
+                              borderRadius: 999,
+                              transform: `translateY(${dy}px)`,
+                              background: idx === 6 ? effectiveAccent : (isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.12)'),
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'todo',
+                  label: 'To-Do widget',
+                  desc: 'Quick interactive task checklist saved across restarts.',
+                  defaultX: 36,
+                  defaultY: 448,
+                  preview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: activeSurface.bg,
+                        border: activeSurface.border,
+                        padding: '7px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        color: activeSurface.text,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <div style={{ flex: 1, height: 13, borderRadius: 4, background: isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.09)' }} />
+                        <div style={{ width: 13, height: 13, borderRadius: 4, background: effectiveAccent }} />
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        {[true, false].map((done, idx) => (
+                          <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                            <div
+                              style={{
+                                width: 8,
+                                height: 8,
+                                borderRadius: 2.5,
+                                background: done ? effectiveAccent : 'transparent',
+                                border: `1.2px solid ${done ? effectiveAccent : activeSurface.subText}`,
+                              }}
+                            />
+                            <div
+                              style={{
+                                flex: 1,
+                                height: 5,
+                                borderRadius: 99,
+                                background: activeSurface.text,
+                                opacity: done ? 0.28 : 0.65,
+                              }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ),
+                  ringPreview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: activeSurface.bg,
+                        border: activeSurface.border,
+                        padding: '7px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        color: activeSurface.text,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ fontSize: 9.5, fontWeight: 700 }}>To-do</div>
+                        <div style={{ width: 20, height: 20, borderRadius: '50%', border: `2px solid ${isLight ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.2)'}`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 6.5, fontWeight: 700 }}>
+                          0/0
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        <div style={{ flex: 1, height: 14, borderRadius: 999, background: isLight ? 'rgba(0,0,0,0.07)' : 'rgba(255,255,255,0.09)' }} />
+                        <div style={{ width: 14, height: 14, borderRadius: '50%', background: effectiveAccent }} />
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'datetime',
+                  label: 'Date & Time widget',
+                  desc: 'Minimal transparent desktop clock and date display.',
+                  defaultX: 520,
+                  defaultY: 90,
+                  preview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
+                        border: '1px solid rgba(255,255,255,0.12)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: wcfg.datetime?.textColor || effectiveAccent,
+                        textShadow: '0 1px 3px rgba(0,0,0,0.7)',
+                        lineHeight: 1.15,
+                      }}
+                    >
+                      <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.16em' }}>SATURDAY</div>
+                      <div style={{ fontSize: 6.5, fontWeight: 600, letterSpacing: '0.08em', opacity: 0.9, marginTop: 3 }}>DECEMBER 26, 2026</div>
+                      <div style={{ fontSize: 6, fontWeight: 600, opacity: 0.82, marginTop: 2 }}>- 10:25 PM -</div>
+                    </div>
+                  ),
+                },
+              ]
+              return (
+                <>
+                  {widgetList.map((item, idx) => {
+                    const cur = wcfg[item.key]
+                    const selectedStyle = cur.style ?? 'default'
+                    const isLastCard = idx === widgetList.length - 1
+                    return (
+                      <div key={item.key} style={{ ...styles.card, marginBottom: isLastCard ? 0 : 14 }}>
+                        <div style={cur.enabled ? styles.row : styles.rowLast}>
+                          <div style={styles.rowText}>
+                            <div style={styles.rowLabel}>{item.label}</div>
+                            <div style={styles.rowDesc}>{item.desc}</div>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+                            {cur.enabled && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patchConfig({
+                                    widgets: {
+                                      [item.key]: { ...cur, x: item.defaultX, y: item.defaultY, w: 0, h: 0 },
+                                    },
+                                  })
+                                }
+                                style={{
+                                  height: 28,
+                                  padding: '0 10px',
+                                  borderRadius: 7,
+                                  border: isLight ? '1px solid rgba(0,0,0,0.14)' : '1px solid rgba(255,255,255,0.14)',
+                                  background: isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)',
+                                  color: activeSurface.text,
+                                  fontSize: 11.5,
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  fontFamily: 'inherit',
+                                }}
+                                title="Reset widget position and size"
+                              >
+                                Reset
+                              </button>
+                            )}
+                            <Toggle
+                              checked={cur.enabled}
+                              onChange={(enabled) =>
+                                patchConfig({
+                                  widgets: { [item.key]: { ...cur, enabled } },
+                                })
+                              }
+                              label={item.label}
+                            />
+                          </div>
+                        </div>
+                        {cur.enabled && (
+                        <>
+                        <div style={{ ...(item.key === 'datetime' ? styles.row : styles.rowLast), flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                          <div style={{ fontSize: 12, fontWeight: 600, color: activeSurface.subText }}>
+                            Style
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>
+                            {([
+                              { id: 'default' as const, label: 'Default', preview: item.preview },
+                              ...(item.ringPreview ? [{ id: 'ring' as const, label: 'Ring', preview: item.ringPreview }] : []),
+                              ...(item.arcPreview ? [{ id: 'arc' as const, label: 'Arc', preview: item.arcPreview }] : []),
+                              ...(item.svgartPreview ? [{ id: 'svgart' as const, label: 'SVG Art', preview: item.svgartPreview }] : []),
+                            ]).map((opt) => {
+                              const isSel = selectedStyle === opt.id
+                              return (
+                                <button
+                                  key={opt.id}
+                                  type="button"
+                                  onClick={() =>
+                                    patchConfig({
+                                      widgets: { [item.key]: { ...cur, style: opt.id, w: 0, h: 0 } },
+                                    })
+                                  }
+                                  style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    alignItems: 'flex-start',
+                                    gap: 8,
+                                    padding: 10,
+                                    borderRadius: 12,
+                                    border: isSel
+                                      ? `1.5px solid ${effectiveAccent}`
+                                      : (isLight ? '1px solid rgba(0,0,0,0.12)' : '1px solid rgba(255,255,255,0.12)'),
+                                    background: isLight ? 'rgba(0,0,0,0.04)' : 'rgba(255,255,255,0.06)',
+                                    color: activeSurface.text,
+                                    cursor: 'pointer',
+                                    fontFamily: 'inherit',
+                                    textAlign: 'left',
+                                  }}
+                                >
+                                  {opt.preview}
+                                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', fontSize: 12, fontWeight: 600 }}>
+                                    <span>{opt.label}</span>
+                                    {isSel && (
+                                      <span style={{ fontSize: 10.5, color: effectiveAccent }}>Selected</span>
+                                    )}
+                                  </div>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                        {item.key === 'datetime' && (
+                          <div style={{ ...styles.rowLast, flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                              <div style={{ fontSize: 12, fontWeight: 600, color: activeSurface.subText }}>
+                                Accent color
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patchConfig({ widgets: { datetime: { ...cur, textColor: '' } } })
+                                }
+                                style={{
+                                  height: 24,
+                                  padding: '0 9px',
+                                  borderRadius: 6,
+                                  border: !cur.textColor
+                                    ? `1.5px solid ${effectiveAccent}`
+                                    : isLight
+                                      ? '1px solid rgba(0,0,0,0.14)'
+                                      : '1px solid rgba(255,255,255,0.14)',
+                                  background: !cur.textColor
+                                    ? isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.1)'
+                                    : 'transparent',
+                                  color: activeSurface.text,
+                                  fontSize: 11,
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  fontFamily: 'inherit',
+                                }}
+                              >
+                                Match app
+                              </button>
+                            </div>
+                            <div style={styles.swatchRow}>
+                              {ACCENT_PRESETS.map((c) => {
+                                const active = (cur.textColor ?? '').toLowerCase() === c.hex.toLowerCase()
+                                return (
+                                  <button
+                                    key={c.hex}
+                                    type="button"
+                                    title={c.name}
+                                    onClick={() =>
+                                      patchConfig({ widgets: { datetime: { ...cur, textColor: c.hex } } })
+                                    }
+                                    style={{
+                                      ...styles.swatchBtn,
+                                      background: c.hex,
+                                      boxShadow: active ? `0 0 0 2px #0b0b10, 0 0 0 3.5px ${c.hex}` : 'none',
+                                    }}
+                                  />
+                                )
+                              })}
+                              <label style={styles.customColorWrap} title="Custom color">
+                                <input
+                                  type="color"
+                                  value={cur.textColor || effectiveAccent}
+                                  onChange={(e) =>
+                                    patchConfig({ widgets: { datetime: { ...cur, textColor: e.target.value } } })
+                                  }
+                                  style={styles.customColorInput}
+                                />
+                                <Plus size={13} strokeWidth={2.4} color="#fff" />
+                              </label>
+                            </div>
+                          </div>
+                        )}
+                        </>
+                        )}
+                      </div>
+                    )
+                  })}
+                  <div style={{ fontSize: 12, color: activeSurface.subText, marginTop: 10, paddingLeft: 4, lineHeight: 1.5 }}>
+                    Enabled widgets share a single lightweight desktop overlay (0 MB RAM when all are off) and inherit your Appearance theme. Drag any widget by its header to place it anywhere on the desktop.
+                  </div>
+                </>
+              )
+            })() : tab === 'wallpaper' ? (() => {
               const wp = config.wallpaper
               const api = (window as any).electronAPI
               const toFileUrl = (p: string) => {

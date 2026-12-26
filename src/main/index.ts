@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray } from 'electron'
+import { app, BrowserWindow, Tray, powerMonitor } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { WindowManager } from './windowManager'
@@ -94,6 +94,16 @@ app.whenReady().then(async () => {
   stopTaskbarGuard = native.startTaskbarGuard()
   screenTime.start()
   void windowManager.syncWallpaper()
+
+  powerMonitor.on('lock-screen', () => {
+    windowManager?.setScreenLocked(true)
+  })
+  powerMonitor.on('unlock-screen', () => {
+    windowManager?.setScreenLocked(false)
+  })
+  powerMonitor.on('resume', () => {
+    windowManager?.setScreenLocked(false)
+  })
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

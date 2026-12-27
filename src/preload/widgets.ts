@@ -4,6 +4,11 @@ import { configBridge } from './configBridge'
 contextBridge.exposeInMainWorld('electronAPI', {
   ...configBridge,
   getWeather: () => ipcRenderer.invoke('system:weather'),
+  onWeatherUpdate: (cb: (text: string) => void) => {
+    const fn = (_e: any, text: string) => cb(text)
+    ipcRenderer.on('system:weather', fn)
+    return () => ipcRenderer.removeListener('system:weather', fn)
+  },
   getStats: () => ipcRenderer.invoke('system:stats'),
   getAppMemory: () => ipcRenderer.invoke('system:appMemory'),
   getRunningApps: () => ipcRenderer.invoke('taskbar:apps'),

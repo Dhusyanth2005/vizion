@@ -626,7 +626,7 @@ const DockStaticIcon: React.FC<{
         whileTap={{ scale: 0.94 }}
         title={enabled ? undefined : title}
         style={{
-          cursor: 'pointer',
+          cursor: 'default',
           position: 'relative',
           ...(enabled ? { width: size, height: size, transformOrigin: 'bottom center' } : {}),
         } as MotionStyle}

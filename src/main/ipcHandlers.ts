@@ -422,6 +422,10 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
         code >= 95 ? 'Storm' : 'Fair'
       const text = `${Math.round(temp)}°C · ${cond}${city ? ` · ${city}` : ''}`
       weatherCache = { text, ts: Date.now() }
+      for (const key of ['widgets', 'island'] as const) {
+        const w = wm.get(key)
+        if (w && !w.isDestroyed()) w.webContents.send('system:weather', text)
+      }
       return text
     } catch { return null }
   })

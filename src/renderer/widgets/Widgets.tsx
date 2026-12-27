@@ -370,9 +370,13 @@ export const Widgets: React.FC = () => {
       })
     }
     fetchWeather()
+    const offPush = api?.onWeatherUpdate?.((txt: string) => {
+      if (alive && txt) setWeatherText(txt)
+    })
     const id = setInterval(fetchWeather, 10 * 60_000)
     return () => {
       alive = false
+      offPush?.()
       clearInterval(id)
       if (retryTimer) clearTimeout(retryTimer)
     }

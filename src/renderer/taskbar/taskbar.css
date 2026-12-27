@@ -86,7 +86,7 @@ html, body, #root {
   background: transparent;
   color: rgba(255,255,255,0.85);
   border-radius: 10px;
-  cursor: pointer;
+  cursor: default;
   transition: background 0.15s ease;
   flex-shrink: 0;
   height: 36px;
@@ -165,7 +165,7 @@ html, body, #root {
   background: transparent;
   padding: 0;
   position: relative;
-  cursor: pointer;
+  cursor: default;
   transition: background 0.15s ease;
 }
 
@@ -223,7 +223,7 @@ html, body, #root {
   display: flex;
   align-items: center;
   justify-content: center;
-  cursor: pointer;
+  cursor: default;
   color: rgba(255,255,255,0.6);
   font-size: 16px;
   transition: background 0.15s ease, color 0.15s ease;
@@ -278,7 +278,7 @@ html, body, #root {
   font-size: 13px;
   font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;
   font-weight: 400;
-  cursor: pointer;
+  cursor: default;
   border-radius: 8px;
   text-align: left;
   transition: background 0.1s ease;

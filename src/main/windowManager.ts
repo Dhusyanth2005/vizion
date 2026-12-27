@@ -183,6 +183,7 @@ export class WindowManager {
           if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || !this._canShowWidgets()) return
           if (wasVisible || needsHide || this._onDesktop) {
             widgets.setOpacity(1)
+            widgets.setIgnoreMouseEvents(true, { forward: true })
             this._keepSettingsAboveWidgets()
           }
         })
@@ -622,7 +623,7 @@ export class WindowManager {
           }
           ++this._widgetsBackdropSeq
           wg.setOpacity(0)
-          wg.setIgnoreMouseEvents(true, { forward: true })
+          wg.setIgnoreMouseEvents(true)
           wg.webContents.send('backdrop:wallpaper', null)
         }
       }
@@ -645,6 +646,7 @@ export class WindowManager {
             setTimeout(() => {
               if (seq === this._widgetsBackdropSeq && !wg.isDestroyed() && this._canShowWidgets()) {
                 wg.setOpacity(1)
+                wg.setIgnoreMouseEvents(true, { forward: true })
                 this._keepSettingsAboveWidgets()
               }
             }, 340)
@@ -719,7 +721,7 @@ export class WindowManager {
       // Cursor is physically inside the active notch bounds (pill or expanded)
       const isNotch = (this.config.get('notch')?.mode ?? 'island') === 'notch'
       const inHitbox =
-        cy >= (isNotch ? monY : monY + 4) &&
+        cy >= (isNotch || this._islandH > 50 ? monY : monY + 4) &&
         cy <= monY + (isNotch ? 0 : 8) + this._islandH + 12 &&
         cx >= notchX - 12 &&
         cx <= notchX + this._islandW + 12
@@ -996,7 +998,7 @@ export class WindowManager {
       }
       ++this._widgetsBackdropSeq
       wg.setOpacity(0)
-      wg.setIgnoreMouseEvents(true, { forward: true })
+      wg.setIgnoreMouseEvents(true)
     }
     if (isAppsLook) {
       const cardW = Math.min(Math.round(width * 0.86), 1020)
@@ -1055,6 +1057,7 @@ export class WindowManager {
       win.webContents.send('backdrop:wallpaper', null)
       const wg = this.windows.widgets
       if (wg && !wg.isDestroyed() && this._onDesktop && !this._screenLocked) {
+        wg.setIgnoreMouseEvents(true, { forward: true })
         if (this.config.get('appearance')?.surface === 'glass') {
           this._refreshWidgetsBackdrop(80)
         } else {
@@ -1471,8 +1474,12 @@ export class WindowManager {
   setWidgetsMouseIgnore(ignore: boolean): void {
     const w = this.windows.widgets
     if (!w || w.isDestroyed()) return
-    const effectiveIgnore = !this._onDesktop || w.getOpacity() === 0 ? true : ignore
-    w.setIgnoreMouseEvents(effectiveIgnore, { forward: true })
+    const hidden = !this._onDesktop || w.getOpacity() === 0 || this._launchpadVisible
+    if (hidden) {
+      w.setIgnoreMouseEvents(true)
+    } else {
+      w.setIgnoreMouseEvents(ignore, { forward: true })
+    }
   }
 
   refreshGlassBackdrops(delayMs = 350): void {

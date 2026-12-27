@@ -332,6 +332,7 @@ export const Island: React.FC = () => {
     if (leaveTimer.current) { clearTimeout(leaveTimer.current); leaveTimer.current = null }
     if (!expandedRef.current) return
     expandedRef.current = false
+    suppressExpandUntilRef.current = Math.max(suppressExpandUntilRef.current, Date.now() + 350)
     setExpanded(false)
   }, [])
 
@@ -550,6 +551,13 @@ export const Island: React.FC = () => {
     const id = setInterval(poll, 1500)
     return () => { alive = false; clearInterval(id) }
   }, [expanded, tab, api])
+
+  useEffect(() => {
+    const off = api?.onWeatherUpdate?.((txt: string) => {
+      if (txt) setWeatherText(txt)
+    })
+    return () => { off?.() }
+  }, [api])
 
   // ── Weather fetch when Dashboard opens ─────────────────────────────────
   useEffect(() => {

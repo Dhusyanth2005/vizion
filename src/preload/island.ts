@@ -34,6 +34,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setNightLight:       (enabled: boolean)  => ipcRenderer.invoke('nightlight:set', enabled),
   getSystemStats:      ()                  => ipcRenderer.invoke('system:stats'),
   getWeather:          ()                  => ipcRenderer.invoke('system:weather'),
+  onWeatherUpdate:     (cb: (text: string) => void) => {
+    const fn = (_e: any, text: string) => cb(text)
+    ipcRenderer.on('system:weather', fn)
+    return () => ipcRenderer.removeListener('system:weather', fn)
+  },
   getScreenTime:       ()                  => ipcRenderer.invoke('screentime:get'),
   resetScreenTime:     (scope?: 'today' | 'all') => ipcRenderer.invoke('screentime:reset', scope),
   readClipboard:       ()                  => ipcRenderer.invoke('clipboard:read'),

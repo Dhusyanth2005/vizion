@@ -179,7 +179,7 @@ export const AppIcon: React.FC<Props> = ({ app, running, mouseX, dockEffect = fa
           whileTap={canClick ? { scale: 0.94 } : {}}
           title={dockEffect ? undefined : displayName}
           style={{
-            cursor: canClick ? 'pointer' : 'default',
+            cursor: 'default',
             position: 'relative',
             ...(dockEffect ? { width: size, height: size, transformOrigin: 'bottom center' } : {}),
           } as MotionStyle}

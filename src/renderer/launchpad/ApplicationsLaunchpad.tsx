@@ -267,8 +267,12 @@ export const ApplicationsLaunchpad: React.FC<Props> = ({
     e.preventDefault()
     const sx = e.screenX
     const sy = e.screenY
+    let released = false
+    const cancelEarly = () => { released = true }
+    window.addEventListener('mouseup', cancelEarly, { once: true })
     const pos = await (window as any).electronAPI?.getWinPos?.()
-    if (!pos) return
+    window.removeEventListener('mouseup', cancelEarly)
+    if (released || !pos) return
     dragRef.current = { sx, sy, wx: pos.x, wy: pos.y }
     setDragging(true)
   }

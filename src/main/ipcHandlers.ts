@@ -1,6 +1,6 @@
 import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, nativeImage, net, Menu } from 'electron'
 import { basename, join } from 'path'
-import { spawn } from 'child_process'
+import { execFile, spawn } from 'child_process'
 import { createHash } from 'crypto'
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
 import os from 'os'
@@ -318,8 +318,41 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
     ;(globalThis as any).__prevCpu = { idle, total }
     const cpu = dTotal > 0 ? Math.max(0, Math.min(100, Math.round((1 - dIdle / dTotal) * 100))) : 4
     const totalMem = os.totalmem()
-    const ram = Math.round(((totalMem - os.freemem()) / totalMem) * 100)
-    return { cpu, ram }
+    const freeMem = os.freemem()
+    const ram = Math.round(((totalMem - freeMem) / totalMem) * 100)
+    const usedGb = Number(((totalMem - freeMem) / 1073741824).toFixed(1))
+    const totalGb = Number((totalMem / 1073741824).toFixed(0))
+    return { cpu, ram, usedGb, totalGb }
+  })
+  let appMemCache: { map: Record<string, number>; ts: number } | null = null
+  const appMemScript = Buffer.from(
+    `Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Property Name,WorkingSetPrivate | Where-Object { $_.Name -notin @('_Total','Idle') } | Group-Object { ($_.Name -replace '#\\d+$','').ToLower() } | ForEach-Object { $s = 0; foreach ($g in $_.Group) { $s += [double]$g.WorkingSetPrivate }; "$($_.Name)|$([math]::Round($s/1MB))" }`,
+    'utf16le'
+  ).toString('base64')
+  ipcMain.handle('system:appMemory', async () => {
+    if (appMemCache && Date.now() - appMemCache.ts < 2500) return appMemCache.map
+    return new Promise<Record<string, number>>((resolve) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-EncodedCommand', appMemScript],
+        { windowsHide: true, maxBuffer: 2 * 1024 * 1024 },
+        (err, stdout) => {
+          if (err || !stdout) return resolve(appMemCache?.map ?? {})
+          const mbByExe: Record<string, number> = {}
+          for (const line of stdout.split(/\r?\n/)) {
+            const idx = line.lastIndexOf('|')
+            if (idx <= 0) continue
+            const name = line.slice(0, idx).trim().toLowerCase()
+            const mb = parseInt(line.slice(idx + 1).trim(), 10)
+            if (!name || isNaN(mb)) continue
+            mbByExe[name] = mb
+            mbByExe[`${name}.exe`] = mb
+          }
+          appMemCache = { map: mbByExe, ts: Date.now() }
+          resolve(mbByExe)
+        }
+      )
+    })
   })
   let weatherCache: { text: string; ts: number } | null = null
   let geoCache: { lat: number; lon: number; city: string } | null = null

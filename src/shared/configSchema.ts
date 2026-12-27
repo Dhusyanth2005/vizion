@@ -179,6 +179,7 @@ export interface WidgetPlacement {
   h?: number
   style?: WidgetStyleId
   textColor?: string
+  scale?: number
 }
 
 export interface TodoItem {
@@ -192,6 +193,9 @@ export interface WidgetsConfig {
   calendar: WidgetPlacement
   todo: WidgetPlacement
   datetime: WidgetPlacement
+  focus: WidgetPlacement
+  taskmanager: WidgetPlacement
+  screentime: WidgetPlacement
   todos: TodoItem[]
 }
 
@@ -276,6 +280,9 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     calendar: { enabled: false, x: 36, y: 210 },
     todo: { enabled: false, x: 36, y: 448 },
     datetime: { enabled: false, x: 520, y: 90 },
+    focus: { enabled: false, x: 310, y: 76 },
+    taskmanager: { enabled: false, x: 310, y: 210 },
+    screentime: { enabled: false, x: 310, y: 360 },
     todos: [],
   },
   hideWindowsTaskbar: true,

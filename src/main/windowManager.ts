@@ -149,6 +149,17 @@ export class WindowManager {
     return win
   }
 
+  private _canShowWidgets(): boolean {
+    return this._onDesktop && !this._screenLocked && !this._launchpadVisible
+  }
+
+  private _keepSettingsAboveWidgets(): void {
+    const settings = this.windows.settings
+    if (settings && !settings.isDestroyed() && settings.isVisible() && !settings.isMinimized()) {
+      settings.moveTop()
+    }
+  }
+
   private _refreshWidgetsBackdrop(delayMs = 0): void {
     const widgets = this.windows.widgets
     if (!widgets || widgets.isDestroyed() || this._screenLocked) return
@@ -163,14 +174,17 @@ export class WindowManager {
 
     const doCapture = () => {
       this._widgetsBackdropTimer = null
-      if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || this._screenLocked || !this._onDesktop) return
+      if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || !this._canShowWidgets()) return
       const needsHide = widgets.isVisible() && widgets.getOpacity() > 0
       if (needsHide) widgets.setOpacity(0)
       const captureNow = () => {
-        if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || this._screenLocked || !this._onDesktop) return
+        if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || !this._canShowWidgets()) return
         void captureScreenBackdropForWindow(widgets, 250).finally(() => {
-          if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || !this._onDesktop) return
-          if (wasVisible || needsHide || this._onDesktop) widgets.setOpacity(1)
+          if (seq !== this._widgetsBackdropSeq || widgets.isDestroyed() || !this._canShowWidgets()) return
+          if (wasVisible || needsHide || this._onDesktop) {
+            widgets.setOpacity(1)
+            this._keepSettingsAboveWidgets()
+          }
         })
       }
       if (needsHide) {
@@ -629,8 +643,9 @@ export class WindowManager {
           if (wg && !wg.isDestroyed()) {
             const seq = ++this._widgetsBackdropSeq
             setTimeout(() => {
-              if (seq === this._widgetsBackdropSeq && !wg.isDestroyed() && this._onDesktop && !this._screenLocked) {
+              if (seq === this._widgetsBackdropSeq && !wg.isDestroyed() && this._canShowWidgets()) {
                 wg.setOpacity(1)
+                this._keepSettingsAboveWidgets()
               }
             }, 340)
           }
@@ -973,6 +988,16 @@ export class WindowManager {
     const { x, y, width, height } = screen.getPrimaryDisplay().bounds
     this._launchpadVisible = true
     this._launchpadOpenedAt = Date.now()
+    const wg = this.windows.widgets
+    if (wg && !wg.isDestroyed()) {
+      if (this._widgetsBackdropTimer) {
+        clearTimeout(this._widgetsBackdropTimer)
+        this._widgetsBackdropTimer = null
+      }
+      ++this._widgetsBackdropSeq
+      wg.setOpacity(0)
+      wg.setIgnoreMouseEvents(true, { forward: true })
+    }
     if (isAppsLook) {
       const cardW = Math.min(Math.round(width * 0.86), 1020)
       const cardH = Math.min(Math.round(height * 0.78), 650)
@@ -1028,6 +1053,15 @@ export class WindowManager {
       win.setPosition(-32000, -32000)
       win.webContents.send('launchpad:closed')
       win.webContents.send('backdrop:wallpaper', null)
+      const wg = this.windows.widgets
+      if (wg && !wg.isDestroyed() && this._onDesktop && !this._screenLocked) {
+        if (this.config.get('appearance')?.surface === 'glass') {
+          this._refreshWidgetsBackdrop(80)
+        } else {
+          wg.setOpacity(1)
+          this._keepSettingsAboveWidgets()
+        }
+      }
       if (this._launchpadDestroyTimer) clearTimeout(this._launchpadDestroyTimer)
       this._launchpadDestroyTimer = setTimeout(() => {
         this._launchpadDestroyTimer = null
@@ -1353,7 +1387,13 @@ export class WindowManager {
   async syncWidgetsWindow(): Promise<void> {
     const wcfg = this.config.get('widgets')
     const anyEnabled = Boolean(
-      wcfg?.weather?.enabled || wcfg?.calendar?.enabled || wcfg?.todo?.enabled || wcfg?.datetime?.enabled
+      wcfg?.weather?.enabled ||
+        wcfg?.calendar?.enabled ||
+        wcfg?.todo?.enabled ||
+        wcfg?.datetime?.enabled ||
+        wcfg?.focus?.enabled ||
+        wcfg?.taskmanager?.enabled ||
+        wcfg?.screentime?.enabled
     )
     if (!anyEnabled) {
       this.destroyWidgetsWindow()
@@ -1381,6 +1421,7 @@ export class WindowManager {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: false,
+        webSecurity: false,
       },
     })
     // Keep opacity at 0 until did-finish-load + backdrop capture finishes so
@@ -1397,20 +1438,29 @@ export class WindowManager {
     }
 
     win.webContents.once('did-finish-load', () => {
-      if (win.isDestroyed() || !this._onDesktop || this._screenLocked) return
+      if (win.isDestroyed() || !this._canShowWidgets()) return
       if (this.config.get('appearance')?.surface === 'glass') {
         void captureScreenBackdropForWindow(win, 250).finally(() => {
-          if (!win.isDestroyed() && this._onDesktop && !this._screenLocked) {
+          if (!win.isDestroyed() && this._canShowWidgets()) {
             setTimeout(() => {
-              if (!win.isDestroyed() && this._onDesktop && !this._screenLocked) win.setOpacity(1)
+              if (!win.isDestroyed() && this._canShowWidgets()) {
+                win.setOpacity(1)
+                this._keepSettingsAboveWidgets()
+              }
             }, 48)
           }
         })
       } else {
         setTimeout(() => {
-          if (!win.isDestroyed() && this._onDesktop && !this._screenLocked) win.setOpacity(1)
+          if (!win.isDestroyed() && this._canShowWidgets()) {
+            win.setOpacity(1)
+            this._keepSettingsAboveWidgets()
+          }
         }, 48)
       }
+    })
+    win.on('focus', () => {
+      this._keepSettingsAboveWidgets()
     })
     win.on('closed', () => {
       this.windows.widgets = null

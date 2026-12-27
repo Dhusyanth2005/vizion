@@ -1676,7 +1676,7 @@ export const Settings: React.FC = () => {
             ) : tab === 'widget' ? (() => {
               const wcfg = config.widgets
               const widgetList: {
-                key: 'weather' | 'calendar' | 'todo' | 'datetime'
+                key: 'weather' | 'calendar' | 'todo' | 'datetime' | 'focus' | 'taskmanager' | 'screentime'
                 label: string
                 desc: string
                 defaultX: number
@@ -2020,6 +2020,128 @@ export const Settings: React.FC = () => {
                     </div>
                   ),
                 },
+                {
+                  key: 'focus',
+                  label: 'Focus widget',
+                  desc: 'Pomodoro countdown timer matching the notch Dashboard.',
+                  defaultX: 310,
+                  defaultY: 76,
+                  preview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: activeSurface.bg,
+                        border: activeSurface.border,
+                        padding: '8px 10px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        color: activeSurface.text,
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: 30,
+                          height: 30,
+                          borderRadius: '50%',
+                          border: `3px solid ${effectiveAccent}`,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 7.5,
+                          fontWeight: 700,
+                        }}
+                      >
+                        25:00
+                      </div>
+                      <div style={{ lineHeight: 1.2 }}>
+                        <div style={{ fontSize: 9.5, fontWeight: 700 }}>Focus</div>
+                        <div style={{ fontSize: 7, opacity: 0.65 }}>25 + 5 min</div>
+                      </div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'taskmanager',
+                  label: 'Task Manager widget',
+                  desc: 'Live CPU & RAM mini monitor; drag taller to show all running apps.',
+                  defaultX: 310,
+                  defaultY: 210,
+                  preview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: activeSurface.bg,
+                        border: activeSurface.border,
+                        padding: '8px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        color: activeSurface.text,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 8 }}>
+                        <span style={{ opacity: 0.65 }}>CPU</span>
+                        <div style={{ flex: 1, height: 4, margin: '0 6px', borderRadius: 99, background: isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                          <div style={{ width: '42%', height: '100%', background: effectiveAccent }} />
+                        </div>
+                        <span style={{ fontWeight: 700 }}>42%</span>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 8 }}>
+                        <span style={{ opacity: 0.65 }}>RAM</span>
+                        <div style={{ flex: 1, height: 4, margin: '0 6px', borderRadius: 99, background: isLight ? 'rgba(0,0,0,0.08)' : 'rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+                          <div style={{ width: '64%', height: '100%', background: '#f59e0b' }} />
+                        </div>
+                        <span style={{ fontWeight: 700 }}>64%</span>
+                      </div>
+                      <div style={{ fontSize: 7, opacity: 0.55 }}>Expand for running apps</div>
+                    </div>
+                  ),
+                },
+                {
+                  key: 'screentime',
+                  label: 'Screen Timer widget',
+                  desc: 'Daily screen time summary; drag taller to show 7-day chart and top apps.',
+                  defaultX: 310,
+                  defaultY: 360,
+                  preview: (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: 62,
+                        borderRadius: 9,
+                        background: activeSurface.bg,
+                        border: activeSurface.border,
+                        padding: '8px 10px',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        justifyContent: 'space-between',
+                        color: activeSurface.text,
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+                        <span style={{ fontSize: 13, fontWeight: 700 }}>2 h 14 min</span>
+                        <span style={{ fontSize: 7, opacity: 0.6 }}>Today</span>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 3, alignItems: 'end', height: 20 }}>
+                        {[35, 60, 45, 80, 50, 70, 95].map((h, i) => (
+                          <div
+                            key={i}
+                            style={{
+                              height: `${h}%`,
+                              borderRadius: 99,
+                              background: i === 6 ? effectiveAccent : (isLight ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.2)'),
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  ),
+                },
               ]
               return (
                 <>
@@ -2041,7 +2163,7 @@ export const Settings: React.FC = () => {
                                 onClick={() =>
                                   patchConfig({
                                     widgets: {
-                                      [item.key]: { ...cur, x: item.defaultX, y: item.defaultY, w: 0, h: 0 },
+                                      [item.key]: { ...cur, x: item.defaultX, y: item.defaultY, w: 0, h: 0, scale: 1 },
                                     },
                                   })
                                 }
@@ -2126,6 +2248,39 @@ export const Settings: React.FC = () => {
                           </div>
                         </div>
                         {item.key === 'datetime' && (
+                          <>
+                          <div style={styles.row}>
+                            <div style={styles.rowText}>
+                              <div style={styles.rowLabel}>Size</div>
+                              <div style={styles.rowDesc}>Scale the Date &amp; Time display on desktop</div>
+                            </div>
+                            <div style={styles.progressRow}>
+                              <div style={styles.progressTrack}>
+                                <div
+                                  style={{
+                                    ...styles.progressFill,
+                                    width: `${((Math.round((cur.scale ?? 1) * 100) - 60) / 140) * 100}%`,
+                                    background: effectiveAccent,
+                                  }}
+                                />
+                                <input
+                                  type="range"
+                                  min={60}
+                                  max={200}
+                                  step={5}
+                                  value={Math.round((cur.scale ?? 1) * 100)}
+                                  onChange={(e) =>
+                                    patchConfig({
+                                      widgets: { datetime: { ...cur, scale: Number(e.target.value) / 100 } },
+                                    })
+                                  }
+                                  style={styles.progressRangeInput}
+                                  aria-label="Date and Time size"
+                                />
+                              </div>
+                              <span style={styles.progressVal}>{Math.round((cur.scale ?? 1) * 100)}%</span>
+                            </div>
+                          </div>
                           <div style={{ ...styles.rowLast, flexDirection: 'column', alignItems: 'stretch', gap: 10 }}>
                             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                               <div style={{ fontSize: 12, fontWeight: 600, color: activeSurface.subText }}>
@@ -2190,6 +2345,7 @@ export const Settings: React.FC = () => {
                               </label>
                             </div>
                           </div>
+                          </>
                         )}
                         </>
                         )}

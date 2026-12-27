@@ -363,9 +363,6 @@ export const Taskbar: React.FC = () => {
     <div
       className={`taskbar-wrapper mode-${taskbarMode}`}
       style={{ paddingBottom: isDocked ? 0 : isBlurred ? 6 : isGlass ? 24 : 12 }}
-      onMouseMove={(e) => {
-        if (!isBlurred && showDockedEffect) dockMouseX.set(e.clientX)
-      }}
       onMouseLeave={() => dockMouseX.set(Infinity)}
     >
       {isBlurred && visible && (
@@ -416,6 +413,10 @@ export const Taskbar: React.FC = () => {
         <div
           ref={setPillRef}
           className={`taskbar-pill${isLight ? ' theme-light' : ''}`}
+          onMouseMove={(e) => {
+            if (!isBlurred && showDockedEffect) dockMouseX.set(e.clientX)
+          }}
+          onMouseLeave={() => dockMouseX.set(Infinity)}
           style={{
             position: 'relative',
             zIndex: 1,

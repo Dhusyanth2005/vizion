@@ -4,17 +4,25 @@ import '@fontsource/inter/500.css'
 import '@fontsource/inter/600.css'
 import '@fontsource/inter/700.css'
 import {
+  Activity,
   Calendar as CalendarIcon,
   Check,
   CheckSquare,
+  Clock,
   Cloud,
   CloudLightning,
   CloudRain,
   CloudSnow,
   GripHorizontal,
+  Maximize2,
+  Minus,
   Moon,
+  Pause,
+  Play,
   Plus,
+  RotateCcw,
   Sun,
+  Timer,
   Trash2,
 } from 'lucide-react'
 import { useAppConfig } from '../shared/useConfig'
@@ -28,7 +36,7 @@ import {
   type BackdropWallpaperData,
 } from '../shared/GlassSurface'
 
-type WidgetKind = 'weather' | 'calendar' | 'todo' | 'datetime'
+type WidgetKind = 'weather' | 'calendar' | 'todo' | 'datetime' | 'focus' | 'taskmanager' | 'screentime'
 
 interface CardShellProps {
   kind: WidgetKind
@@ -41,6 +49,7 @@ interface CardShellProps {
   expandH?: number
   radius: number
   hideHeader?: boolean
+  hideResize?: boolean
   transparent?: boolean
   fontFamily: string
   isGlass: boolean
@@ -80,6 +89,7 @@ const DraggableCard: React.FC<CardShellProps> = ({
   expandH,
   radius,
   hideHeader = false,
+  hideResize = false,
   transparent = false,
   fontFamily,
   isGlass,
@@ -298,6 +308,7 @@ const DraggableCard: React.FC<CardShellProps> = ({
             },
           })
         : children}
+      {!hideResize && (
       <div
         className="widget-resize-handle"
         title="Drag to resize"
@@ -310,6 +321,7 @@ const DraggableCard: React.FC<CardShellProps> = ({
           <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
         </svg>
       </div>
+      )}
     </div>
   )
 }
@@ -372,6 +384,97 @@ export const Widgets: React.FC = () => {
     const id = setInterval(() => setNow(new Date()), 15_000)
     return () => clearInterval(id)
   }, [wcfg?.calendar?.enabled, wcfg?.datetime?.enabled])
+
+  // Focus timer state (synced with Focus window / Notch)
+  const [focusMins, setFocusMins] = useState(25)
+  const [timerSec, setTimerSec] = useState(25 * 60)
+  const [timerRunning, setTimerRunning] = useState(false)
+
+  useEffect(() => {
+    if (!wcfg?.focus?.enabled) return
+    const off = api?.onFocusSync?.((s: { mins: number; secLeft: number; running: boolean }) => {
+      if (s?.mins) setFocusMins(s.mins)
+      if (typeof s?.secLeft === 'number') setTimerSec(s.secLeft)
+      setTimerRunning(Boolean(s?.running))
+    })
+    return () => { off?.() }
+  }, [wcfg?.focus?.enabled, api])
+
+  useEffect(() => {
+    if (!timerRunning) return
+    const id = setInterval(() => {
+      setTimerSec((s) => {
+        if (s <= 1) {
+          setTimerRunning(false)
+          return focusMins * 60
+        }
+        return s - 1
+      })
+    }, 1000)
+    return () => clearInterval(id)
+  }, [timerRunning, focusMins])
+
+  // Task Manager state (CPU, RAM, Running Apps)
+  const [cpuHist, setCpuHist] = useState<number[]>(() => Array(14).fill(8))
+  const [ramHist, setRamHist] = useState<number[]>(() => Array(14).fill(45))
+  const [memInfo, setMemInfo] = useState<{ usedGb: number; totalGb: number }>({ usedGb: 0, totalGb: 0 })
+  const [runningApps, setRunningApps] = useState<{ hwnd: number; title?: string; name?: string; exe: string; icon?: string }[]>([])
+  const [appMem, setAppMem] = useState<Record<string, number>>({})
+
+  useEffect(() => {
+    if (!wcfg?.taskmanager?.enabled) return
+    let alive = true
+    const poll = async () => {
+      try {
+        const st = await api?.getStats?.()
+        if (alive && st) {
+          setCpuHist((h) => [...h.slice(1), Number(st.cpu ?? 0)])
+          setRamHist((h) => [...h.slice(1), Number(st.ram ?? 0)])
+          setMemInfo({ usedGb: Number(st.usedGb ?? 0), totalGb: Number(st.totalGb ?? 0) })
+        }
+        const apps = await api?.getRunningApps?.()
+        if (alive && Array.isArray(apps)) setRunningApps(apps)
+        const mem = await api?.getAppMemory?.()
+        if (alive && mem) setAppMem(mem)
+      } catch { /* ignore */ }
+    }
+    void poll()
+    const id = setInterval(poll, 2500)
+    return () => {
+      alive = false
+      clearInterval(id)
+    }
+  }, [wcfg?.taskmanager?.enabled, api])
+
+  // Screen Timer state
+  type StApp = { key: string; name: string; icon: string; fgSec: number; bgSec: number }
+  type StDay = { date: string; dayLabel: string; fullDateLabel: string; totalFgSec: number; apps: StApp[] }
+  type StSnap = { todayDate: string; days: StDay[]; weekTotalFgSec: number; weekApps: StApp[] }
+  const [stData, setStData] = useState<StSnap | null>(null)
+  const [stRange, setStRange] = useState<'today' | '7days'>('today')
+  const [stDayIdx, setStDayIdx] = useState(6)
+
+  useEffect(() => {
+    if (!wcfg?.screentime?.enabled) return
+    let alive = true
+    const poll = async () => {
+      try {
+        const snap = await api?.getScreenTime?.()
+        if (alive && snap) {
+          setStData(snap)
+          if (Array.isArray(snap.days) && snap.days.length > 0) {
+            setStDayIdx((idx) => (idx >= snap.days.length ? snap.days.length - 1 : idx))
+          }
+        }
+      } catch { /* ignore */ }
+    }
+    void poll()
+    const id = setInterval(poll, 15_000)
+    return () => {
+      alive = false
+      clearInterval(id)
+    }
+  }, [wcfg?.screentime?.enabled, api])
 
   // Notch-Dashboard matched Weather theme & icon
   const weatherView = useMemo(() => {
@@ -1018,17 +1121,19 @@ export const Widgets: React.FC = () => {
 
       {wcfg?.datetime?.enabled && (() => {
         const dtColor = wcfg.datetime.textColor || accent
+        const scale = Math.max(0.6, Math.min(2, wcfg.datetime.scale ?? 1))
         return (
         <DraggableCard
           kind="datetime"
           x={wcfg.datetime.x}
           y={wcfg.datetime.y}
-          width={wcfg.datetime.w || 460}
-          height={wcfg.datetime.h || 175}
+          width={Math.round(460 * scale)}
+          height={Math.round(175 * scale)}
           minW={260}
-          minH={120}
+          minH={100}
           radius={14}
           hideHeader={true}
+          hideResize={true}
           transparent={true}
           fontFamily={activeFont.family}
           isGlass={false}
@@ -1044,8 +1149,7 @@ export const Widgets: React.FC = () => {
           onResizeEnd={handleResizeEnd}
           onHoverChange={handleHoverChange}
         >
-          {({ h: curH, dragProps }) => {
-            const scale = Math.max(0.72, Math.min(1.8, curH / 175))
+          {({ dragProps }) => {
             const dayStr = now.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase()
             const dateStr = now
               .toLocaleDateString('en-US', {
@@ -1072,6 +1176,382 @@ export const Widgets: React.FC = () => {
         </DraggableCard>
         )
       })()}
+
+      {wcfg?.focus?.enabled && (() => {
+        const total = focusMins * 60
+        const frac = total > 0 ? timerSec / total : 1
+        const r = 24
+        const circ = 2 * Math.PI * r
+        const angle = -Math.PI / 2 + frac * Math.PI * 2
+        const tipX = 29 + r * Math.cos(angle)
+        const tipY = 29 + r * Math.sin(angle)
+        const mm = String(Math.floor(timerSec / 60)).padStart(2, '0')
+        const ss = String(timerSec % 60).padStart(2, '0')
+        return (
+          <DraggableCard
+            kind="focus"
+            x={wcfg.focus.x}
+            y={wcfg.focus.y}
+            width={wcfg.focus.w || 248}
+            height={wcfg.focus.h || 116}
+            minW={220}
+            minH={108}
+            radius={radius}
+            fontFamily={activeFont.family}
+            isGlass={isGlass}
+            isLight={isLight}
+            glassLevel={glassLevel}
+            surfaceBg={activeSurface.bg}
+            surfaceBorder={activeSurface.border}
+            surfaceText={activeSurface.text}
+            backdropWallpaper={backdropWallpaper}
+            title="Focus"
+            icon={<Timer size={13} color={accent} />}
+            onMoveEnd={handleMoveEnd}
+            onResizeEnd={handleResizeEnd}
+            onHoverChange={handleHoverChange}
+          >
+            <div className="w-focus-body">
+              <div className="w-focus-ring">
+                <svg width="58" height="58" viewBox="0 0 58 58">
+                  <circle
+                    cx="29"
+                    cy="29"
+                    r={r}
+                    fill="none"
+                    stroke={isLight ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.14)'}
+                    strokeWidth="3.5"
+                  />
+                  <circle
+                    cx="29"
+                    cy="29"
+                    r={r}
+                    fill="none"
+                    stroke={accent}
+                    strokeWidth="3.5"
+                    strokeDasharray={circ}
+                    strokeDashoffset={circ * (1 - frac)}
+                    strokeLinecap="round"
+                    transform="rotate(-90 29 29)"
+                  />
+                  <circle cx={tipX} cy={tipY} r="2.6" fill={accent} />
+                </svg>
+                <span className="w-focus-time">{mm}:{ss}</span>
+              </div>
+              <div className="w-focus-right">
+                <span className="w-focus-sub">{focusMins} + 5 min</span>
+                <div className="w-focus-btns">
+                  <button
+                    type="button"
+                    className="w-focus-play"
+                    style={{ background: accent }}
+                    onClick={() => setTimerRunning((v) => !v)}
+                    title={timerRunning ? 'Pause' : 'Start Focus'}
+                  >
+                    {timerRunning ? <Pause size={12} fill="currentColor" /> : <Play size={12} fill="currentColor" />}
+                  </button>
+                  <button
+                    type="button"
+                    className="w-focus-step"
+                    onClick={() => {
+                      const next = Math.max(5, Math.min(90, focusMins - 5))
+                      setFocusMins(next)
+                      if (!timerRunning) setTimerSec(next * 60)
+                    }}
+                    title="Subtract 5 min"
+                  >
+                    <Minus size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    className="w-focus-step"
+                    onClick={() => {
+                      const next = Math.max(5, Math.min(90, focusMins + 5))
+                      setFocusMins(next)
+                      if (!timerRunning) setTimerSec(next * 60)
+                    }}
+                    title="Add 5 min"
+                  >
+                    <Plus size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    className="w-focus-step"
+                    onClick={() => {
+                      setTimerRunning(false)
+                      setTimerSec(focusMins * 60)
+                    }}
+                    title="Reset"
+                  >
+                    <RotateCcw size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    className="w-focus-step"
+                    onClick={() => api?.openFocus?.(focusMins, timerSec > 0 ? timerSec : focusMins * 60)}
+                    title="Open Focus mode"
+                  >
+                    <Maximize2 size={10} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </DraggableCard>
+        )
+      })()}
+
+      {wcfg?.taskmanager?.enabled && (
+        <DraggableCard
+          kind="taskmanager"
+          x={wcfg.taskmanager.x}
+          y={wcfg.taskmanager.y}
+          width={wcfg.taskmanager.w || 256}
+          height={wcfg.taskmanager.h || 122}
+          minW={220}
+          minH={116}
+          radius={radius}
+          fontFamily={activeFont.family}
+          isGlass={isGlass}
+          isLight={isLight}
+          glassLevel={glassLevel}
+          surfaceBg={activeSurface.bg}
+          surfaceBorder={activeSurface.border}
+          surfaceText={activeSurface.text}
+          backdropWallpaper={backdropWallpaper}
+          title={`Task Manager (${runningApps.length})`}
+          icon={<Activity size={13} color={accent} />}
+          onMoveEnd={handleMoveEnd}
+          onResizeEnd={handleResizeEnd}
+          onHoverChange={handleHoverChange}
+        >
+          {({ h: curH }) => {
+            const showApps = curH >= 150
+            const spark = (data: number[], color: string) => {
+              const w = 110
+              const h = 14
+              const pts = data.map((v, i) => {
+                const px = (i / Math.max(1, data.length - 1)) * (w - 4) + 2
+                const py = h - 2 - (Math.min(100, Math.max(0, v)) / 100) * (h - 4)
+                return `${px.toFixed(1)},${py.toFixed(1)}`
+              })
+              const last = pts[pts.length - 1].split(',')
+              return (
+                <svg width={w} height={h} style={{ flex: 1 }}>
+                  <polyline points={pts.join(' ')} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  <circle cx={last[0]} cy={last[1]} r="2.2" fill={color} />
+                </svg>
+              )
+            }
+            return (
+              <>
+                <div className="w-tm-stats">
+                  <div className="w-tm-row">
+                    <span className="w-tm-lbl">CPU</span>
+                    {spark(cpuHist, accent)}
+                    <span className="w-tm-val">{cpuHist[cpuHist.length - 1]}%</span>
+                  </div>
+                  <div className="w-tm-row">
+                    <span className="w-tm-lbl">RAM</span>
+                    {spark(ramHist, '#f59e0b')}
+                    <span className="w-tm-val">{ramHist[ramHist.length - 1]}%</span>
+                  </div>
+                  {memInfo.totalGb > 0 && (
+                    <div className="w-tm-sub">
+                      Memory: {memInfo.usedGb} / {memInfo.totalGb} GB
+                    </div>
+                  )}
+                </div>
+                {showApps && (
+                  <div className="w-tm-apps">
+                    {runningApps.length === 0 ? (
+                      <div className="todo-empty">No open apps</div>
+                    ) : (
+                      runningApps.map((app) => {
+                        const appLabel = app.title || app.name || app.exe.replace(/\.exe$/i, '')
+                        const exeName = (app.exe || '').split(/[\\/]/).pop()?.toLowerCase() ?? ''
+                        const mb = appMem[exeName]
+                        const memText =
+                          typeof mb === 'number' && mb > 0
+                            ? (mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`)
+                            : ''
+                        const iconSrc = app.icon
+                          ? (app.icon.startsWith('data:') || app.icon.startsWith('file:') ? app.icon : `data:image/png;base64,${app.icon}`)
+                          : ''
+                        return (
+                        <button
+                          key={`${app.hwnd}-${app.exe}`}
+                          type="button"
+                          className="w-tm-app-row"
+                          onClick={() => api?.focusWindow?.(app.hwnd)}
+                          title={`Focus ${appLabel}`}
+                        >
+                          {iconSrc && (
+                            <img
+                              src={iconSrc}
+                              alt=""
+                              className="w-tm-app-ico"
+                            />
+                          )}
+                          <span className="w-tm-app-name">{appLabel}</span>
+                          {memText && (
+                            <span style={{ fontSize: 10.5, opacity: 0.72, fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}>
+                              {memText}
+                            </span>
+                          )}
+                        </button>
+                        )
+                      })
+                    )}
+                  </div>
+                )}
+              </>
+            )
+          }}
+        </DraggableCard>
+      )}
+
+      {wcfg?.screentime?.enabled && (
+        <DraggableCard
+          kind="screentime"
+          x={wcfg.screentime.x}
+          y={wcfg.screentime.y}
+          width={wcfg.screentime.w || 256}
+          height={wcfg.screentime.h || 122}
+          minW={220}
+          minH={116}
+          radius={radius}
+          fontFamily={activeFont.family}
+          isGlass={isGlass}
+          isLight={isLight}
+          glassLevel={glassLevel}
+          surfaceBg={activeSurface.bg}
+          surfaceBorder={activeSurface.border}
+          surfaceText={activeSurface.text}
+          backdropWallpaper={backdropWallpaper}
+          title="Screen Timer"
+          icon={<Clock size={13} color={accent} />}
+          onMoveEnd={handleMoveEnd}
+          onResizeEnd={handleResizeEnd}
+          onHoverChange={handleHoverChange}
+        >
+          {({ h: curH }) => {
+            const showApps = curH >= 155
+            const fmtDur = (sec: number): string => {
+              const s = Math.max(0, Math.round(sec))
+              if (s === 0) return '0 min'
+              if (s < 60) return `${s} sec`
+              const totalMin = Math.floor(s / 60)
+              const h = Math.floor(totalMin / 60)
+              const m = totalMin % 60
+              if (h === 0) return `${m} min`
+              return m > 0 ? `${h} h ${m} min` : `${h} h`
+            }
+            const days = stData?.days ?? []
+            const activeDay = days[stDayIdx] ?? days[days.length - 1]
+            const isWeek = stRange === '7days'
+            const totalSec = isWeek ? (stData?.weekTotalFgSec ?? 0) : (activeDay?.totalFgSec ?? 0)
+            const dateLabel = isWeek
+              ? 'Last 7 days'
+              : (activeDay?.dayLabel ?? 'Today')
+            const apps = isWeek ? (stData?.weekApps ?? []) : (activeDay?.apps ?? [])
+            const maxDaySec = Math.max(1, ...days.map((d) => d.totalFgSec))
+            return (
+              <>
+                <div className="w-st-top">
+                  <div className="w-st-total">{fmtDur(totalSec)}</div>
+                  <div className="w-st-date">{dateLabel}</div>
+                </div>
+                <div className="w-st-bars">
+                  {(days.length > 0
+                    ? days
+                    : Array.from({ length: 7 }, (_, i) => ({
+                        date: String(i),
+                        dayLabel: ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i],
+                        fullDateLabel: '',
+                        totalFgSec: 0,
+                        apps: [],
+                      }))
+                  ).map((d, idx) => {
+                    const pct = d.totalFgSec > 0 ? Math.max(18, Math.round((d.totalFgSec / maxDaySec) * 100)) : 12
+                    const active = isWeek || idx === stDayIdx
+                    return (
+                      <button
+                        key={d.date}
+                        type="button"
+                        className="w-st-bar-col"
+                        onClick={() => {
+                          setStRange('today')
+                          setStDayIdx(idx)
+                        }}
+                        title={`${d.dayLabel}: ${fmtDur(d.totalFgSec)}`}
+                      >
+                        <div className="w-st-bar-track">
+                          <div
+                            className="w-st-bar-fill"
+                            style={{
+                              height: `${pct}%`,
+                              background: active ? accent : (isLight ? 'rgba(0,0,0,0.16)' : 'rgba(255,255,255,0.22)'),
+                            }}
+                          />
+                        </div>
+                        <span className="w-st-bar-lbl">{d.dayLabel.slice(0, 1)}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                {showApps && (
+                  <>
+                    <div className="w-st-pills">
+                      <button
+                        type="button"
+                        className={`w-st-pill${!isWeek ? ' is-active' : ''}`}
+                        style={!isWeek ? { background: accent } : undefined}
+                        onClick={() => setStRange('today')}
+                      >
+                        Today
+                      </button>
+                      <button
+                        type="button"
+                        className={`w-st-pill${isWeek ? ' is-active' : ''}`}
+                        style={isWeek ? { background: accent } : undefined}
+                        onClick={() => setStRange('7days')}
+                      >
+                        7 days
+                      </button>
+                    </div>
+                    <div className="w-st-apps">
+                      {apps.length === 0 ? (
+                        <div className="todo-empty">No app activity yet</div>
+                      ) : (
+                        apps.slice(0, 12).map((app) => {
+                          const iconSrc = app.icon
+                            ? (app.icon.startsWith('data:') || app.icon.startsWith('file:') ? app.icon : `data:image/png;base64,${app.icon}`)
+                            : ''
+                          return (
+                          <div key={app.key} className="w-st-app-row">
+                            {iconSrc && (
+                              <img
+                                src={iconSrc}
+                                alt=""
+                                className="w-tm-app-ico"
+                              />
+                            )}
+                            <span className="w-tm-app-name">{app.name}</span>
+                            <span style={{ fontSize: 10.5, opacity: 0.72, fontVariantNumeric: 'tabular-nums' }}>
+                              {fmtDur(app.fgSec || app.bgSec)}
+                            </span>
+                          </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </>
+                )}
+              </>
+            )
+          }}
+        </DraggableCard>
+      )}
     </div>
   )
 }

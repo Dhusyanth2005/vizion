@@ -66,7 +66,6 @@ type Tab =
   | 'notch'
   | 'taskbar'
   | 'launchpad'
-  | 'panel'
   | 'widget'
   | 'wallpaper'
   | 'about'
@@ -78,7 +77,6 @@ const icons: Record<Tab, LucideIcon> = {
   notch: PanelTop,
   taskbar: Dock,
   launchpad: Rocket,
-  panel: SlidersHorizontal,
   widget: Blocks,
   wallpaper: ImageIcon,
   about: Info,
@@ -90,10 +88,57 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'notch', label: 'Notch' },
   { id: 'taskbar', label: 'Taskbar' },
   { id: 'launchpad', label: 'Launchpad' },
-  { id: 'panel', label: 'Panel' },
   { id: 'widget', label: 'Widget' },
   { id: 'wallpaper', label: 'Wallpaper' },
   { id: 'about', label: 'About' },
+]
+
+interface SearchEntry {
+  tab: Tab
+  label: string
+  desc: string
+  keywords?: string
+}
+
+const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
+  // General
+  { tab: 'general', label: 'Run at startup', desc: 'Automatically launch VizionDeck when you sign in to Windows.', keywords: 'boot login autostart' },
+  { tab: 'general', label: 'Turn off VizionDeck', desc: 'Quit VizionDeck and restore the original Windows taskbar and wallpaper.', keywords: 'reset exit quit close restore' },
+  // Appearance
+  { tab: 'appearance', label: 'Accent color', desc: 'Highlights active controls, progress bars, and indicators.', keywords: 'auto color theme custom' },
+  { tab: 'appearance', label: 'Font style', desc: 'Typography used across the notch and panels.', keywords: 'inter segoe sf font text' },
+  { tab: 'appearance', label: 'Corner radius', desc: 'Adjust card and notch roundness.', keywords: 'rounded corners border radius' },
+  { tab: 'appearance', label: 'Surface', desc: 'Choose notch and panel material theme (Liquid Glass, Black, White, Forest, etc.).', keywords: 'liquid glass theme dark light material' },
+  { tab: 'appearance', label: 'Glass intensity', desc: 'Adjust transparency and refraction strength for Liquid Glass.', keywords: 'blur opacity refraction' },
+  // Notch
+  { tab: 'notch', label: 'Notch style', desc: 'Switch between floating Island and top-attached Notch.', keywords: 'island notch mode' },
+  { tab: 'notch', label: 'Open at Music', desc: 'Always open directly to the Music tab when hovering the notch.', keywords: 'music tab default' },
+  { tab: 'notch', label: 'Show resting title', desc: 'Display the active app or playing track title while collapsed.', keywords: 'pill title collapsed' },
+  { tab: 'notch', label: 'Title card art', desc: 'Show album artwork inside the collapsed notch pill.', keywords: 'album cover art' },
+  { tab: 'notch', label: 'Show volume control', desc: 'Include the volume slider in the Music view.', keywords: 'audio volume slider' },
+  { tab: 'notch', label: 'Show lyrics', desc: 'Display synced lyrics when available in Music.', keywords: 'lyrics song' },
+  { tab: 'notch', label: 'Progress bar style', desc: 'Choose Wavy or Straight playback progress bar.', keywords: 'wavy straight progress bar' },
+  // Taskbar
+  { tab: 'taskbar', label: 'Taskbar style', desc: 'Choose Floating, Docked, or Blurred taskbar mode.', keywords: 'floating docked blurred dock' },
+  { tab: 'taskbar', label: 'Auto-hide taskbar', desc: 'Automatically hide the taskbar when not hovering near the bottom edge.', keywords: 'autohide hide' },
+  { tab: 'taskbar', label: 'Hide Windows taskbar', desc: 'Replace the native Windows taskbar with VizionDeck.', keywords: 'windows taskbar native' },
+  { tab: 'taskbar', label: 'Dock magnification effect', desc: 'Zoom icons smoothly as your cursor moves across the taskbar.', keywords: 'zoom hover magnification dock effect' },
+  // Launchpad
+  { tab: 'launchpad', label: 'Launchpad style', desc: 'Switch between Classic fullscreen and macOS Applications card.', keywords: 'classic applications card macos' },
+  // Widget
+  { tab: 'widget', label: 'Weather widget', desc: 'Live temperature, condition, and city on your desktop (Default, Ring, SVG Art).', keywords: 'weather svgart ring temperature' },
+  { tab: 'widget', label: 'Calendar widget', desc: 'Week strip, Ring, or Arc style; drag taller to expand into full month.', keywords: 'calendar month arc ring' },
+  { tab: 'widget', label: 'To-Do widget', desc: 'Quick interactive task checklist saved across restarts.', keywords: 'todo tasks checklist' },
+  { tab: 'widget', label: 'Date & Time widget', desc: 'Minimal transparent desktop clock with custom size and accent color.', keywords: 'clock date time anurati size color' },
+  { tab: 'widget', label: 'Focus widget', desc: 'Pomodoro countdown timer matching the notch Dashboard.', keywords: 'pomodoro focus timer' },
+  { tab: 'widget', label: 'Task Manager widget', desc: 'Live CPU & RAM mini monitor; drag taller to show running apps and memory.', keywords: 'cpu ram memory apps process' },
+  { tab: 'widget', label: 'Screen Timer widget', desc: 'Daily screen time summary; drag to view 7-day chart and top apps.', keywords: 'screen time usage apps' },
+  // Wallpaper
+  { tab: 'wallpaper', label: 'Wallpaper images', desc: 'Apply static images directly via Windows (0% RAM / GPU).', keywords: 'static image upload' },
+  { tab: 'wallpaper', label: 'Show live wallpaper', desc: 'Play animated MP4/WebM/MOV/MKV/GIF behind desktop icons.', keywords: 'video live wallpaper animated' },
+  { tab: 'wallpaper', label: 'Playback speed & mute', desc: 'Adjust live wallpaper speed, mute audio, and pause on fullscreen/battery.', keywords: 'speed mute pause fullscreen battery' },
+  // About
+  { tab: 'about', label: 'Software Update', desc: 'Check GitHub Releases for the latest VizionDeck version.', keywords: 'version update github' },
 ]
 
 const APP_VERSION = pkg.version
@@ -258,10 +303,27 @@ export const Settings: React.FC = () => {
   const isGlass = surface === 'glass'
   const settingsSurface = isGlass ? SURFACE_OPTIONS[0] : activeSurface
 
+  const normalizedQuery = query.trim().toLowerCase()
+  const isSearching = normalizedQuery.length > 0
+
+  const searchResults = useMemo(() => {
+    if (!normalizedQuery) return []
+    return SETTINGS_SEARCH_INDEX.filter((item) => {
+      const tabLabel = tabs.find((t) => t.id === item.tab)?.label ?? ''
+      return (
+        item.label.toLowerCase().includes(normalizedQuery) ||
+        item.desc.toLowerCase().includes(normalizedQuery) ||
+        tabLabel.toLowerCase().includes(normalizedQuery) ||
+        (item.keywords?.toLowerCase().includes(normalizedQuery) ?? false)
+      )
+    })
+  }, [normalizedQuery])
+
   const visibleTabs = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    return q ? tabs.filter((t) => t.label.toLowerCase().includes(q)) : tabs
-  }, [query])
+    if (!normalizedQuery) return tabs
+    const matchedTabIds = new Set(searchResults.map((r) => r.tab))
+    return tabs.filter((t) => t.label.toLowerCase().includes(normalizedQuery) || matchedTabIds.has(t.id))
+  }, [normalizedQuery, searchResults])
 
   const activeLabel = tabs.find((t) => t.id === tab)?.label ?? ''
 
@@ -317,16 +379,37 @@ export const Settings: React.FC = () => {
               placeholder="Search settings"
               style={styles.searchInput}
             />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setQuery('')}
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  color: activeSurface.subText,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  padding: 2,
+                }}
+              >
+                <X size={14} strokeWidth={2} />
+              </button>
+            )}
           </label>
 
           <nav style={styles.nav}>
             {visibleTabs.map((t) => {
-              const active = tab === t.id
+              const active = !isSearching && tab === t.id
               const TabIcon = icons[t.id]
               return (
                 <motion.button
                   key={t.id}
-                  onClick={() => setTab(t.id)}
+                  onClick={() => {
+                    setTab(t.id)
+                    if (isSearching) setQuery('')
+                  }}
                   whileTap={{ scale: 0.98 }}
                   style={{ ...styles.tabBtn, color: active ? activeSurface.text : activeSurface.subText } as MotionStyle}
                 >
@@ -353,8 +436,8 @@ export const Settings: React.FC = () => {
 
         {/* Content */}
         <main style={styles.content}>
-          {/* Live preview slot (hidden on General) */}
-          {tab !== 'general' && tab === 'taskbar' ? (() => {
+          {/* Live preview slot (hidden on General and while searching) */}
+          {!isSearching && (tab !== 'general' && tab === 'taskbar' ? (() => {
             const isDocked = taskbarMode === 'docked'
             const isBlurred = taskbarMode === 'blurred'
             const tbLight = !isBlurred && isLight
@@ -1270,9 +1353,97 @@ export const Settings: React.FC = () => {
                 </div>
               </div>
             )
-          })()}
+          })())}
 
           {/* Page body */}
+          {isSearching ? (
+            <section key="search-results" style={styles.page}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                <h2 style={{ ...styles.pageTitle, marginBottom: 0 }}>
+                  Search results ({searchResults.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  style={styles.updateActionBtn}
+                >
+                  Clear search
+                </button>
+              </div>
+              {searchResults.length === 0 ? (
+                <div style={styles.card}>
+                  <div style={{ ...styles.rowLast, justifyContent: 'center', padding: '28px 18px', color: activeSurface.subText, fontSize: 13 }}>
+                    No settings found matching “{query.trim()}”.
+                  </div>
+                </div>
+              ) : (
+                <div style={styles.card}>
+                  {searchResults.map((item, idx) => {
+                    const TabIcon = icons[item.tab]
+                    const sectionLabel = tabs.find((t) => t.id === item.tab)?.label ?? item.tab
+                    const isLast = idx === searchResults.length - 1
+                    return (
+                      <button
+                        key={`${item.tab}-${item.label}`}
+                        type="button"
+                        onClick={() => {
+                          setTab(item.tab)
+                          setQuery('')
+                        }}
+                        style={{
+                          ...(isLast ? styles.rowLast : styles.row),
+                          width: '100%',
+                          background: 'transparent',
+                          borderLeft: 'none',
+                          borderRight: 'none',
+                          borderTop: 'none',
+                          textAlign: 'left',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                          color: activeSurface.text,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, flex: 1 }}>
+                          <div
+                            style={{
+                              width: 32,
+                              height: 32,
+                              borderRadius: 8,
+                              background: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              color: effectiveAccent,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <TabIcon size={16} strokeWidth={1.9} />
+                          </div>
+                          <div style={styles.rowText}>
+                            <div style={styles.rowLabel}>{item.label}</div>
+                            <div style={styles.rowDesc}>{item.desc}</div>
+                          </div>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 600,
+                            padding: '3px 9px',
+                            borderRadius: 999,
+                            background: isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.08)',
+                            color: activeSurface.subText,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {sectionLabel}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          ) : (
           <section key={tab} style={styles.page}>
             <h2 style={styles.pageTitle}>{activeLabel}</h2>
             {tab === 'general' ? (
@@ -2683,6 +2854,7 @@ export const Settings: React.FC = () => {
               <div style={styles.placeholder}>Settings for “{activeLabel}” will go here.</div>
             )}
           </section>
+          )}
         </main>
       </div>
 

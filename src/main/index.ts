@@ -85,6 +85,8 @@ app.whenReady().then(async () => {
 
   windowManager = new WindowManager(configManager)
 
+  // Start live wallpaper first so it paints its initial frame before Glass backdrops capture
+  void windowManager.syncWallpaper()
   await windowManager.createAllWindows()
   setupIpcHandlers(windowManager, configManager)
   initUpdater()
@@ -93,7 +95,6 @@ app.whenReady().then(async () => {
   // Persistent event-style guard: wakes every 250ms in-memory with zero new process spawns
   stopTaskbarGuard = native.startTaskbarGuard()
   screenTime.start()
-  void windowManager.syncWallpaper()
 
   powerMonitor.on('lock-screen', () => {
     windowManager?.setScreenLocked(true)

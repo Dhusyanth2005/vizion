@@ -192,7 +192,7 @@ export class WindowManager {
         this._widgetsBackdropTimer = setTimeout(() => {
           this._widgetsBackdropTimer = null
           captureNow()
-        }, 48)
+        }, 90)
       } else {
         captureNow()
       }
@@ -201,7 +201,7 @@ export class WindowManager {
     if (delayMs <= 0) {
       doCapture()
     } else {
-      const waitBeforeHide = Math.max(0, delayMs - 48)
+      const waitBeforeHide = Math.max(0, delayMs - 90)
       if (waitBeforeHide === 0) {
         doCapture()
       } else {
@@ -260,12 +260,12 @@ export class WindowManager {
           }
         })
       }
-      // Wait 3 DWM frames after setOpacity(0) so desktopCapturer never photographs the notch itself.
+      // Wait for DWM frames after setOpacity(0) so desktopCapturer never photographs the notch itself.
       if (needsDwmFlush || hadOpacity) {
         this._islandBackdropTimer = setTimeout(() => {
           this._islandBackdropTimer = null
           captureNow()
-        }, 48)
+        }, 90)
       } else {
         captureNow()
       }
@@ -274,7 +274,7 @@ export class WindowManager {
     if (delayMs <= 0) {
       doCaptureAfterHide()
     } else {
-      const waitBeforeHide = Math.max(0, delayMs - 48)
+      const waitBeforeHide = Math.max(0, delayMs - 90)
       if (waitBeforeHide === 0) {
         doCaptureAfterHide()
       } else {
@@ -316,7 +316,7 @@ export class WindowManager {
         this._taskbarBackdropTimer = setTimeout(() => {
           this._taskbarBackdropTimer = null
           captureNow()
-        }, 48)
+        }, 90)
       } else {
         captureNow()
       }
@@ -325,7 +325,7 @@ export class WindowManager {
     if (delayMs <= 0) {
       doCaptureAfterHide()
     } else {
-      const waitBeforeHide = Math.max(0, delayMs - 48)
+      const waitBeforeHide = Math.max(0, delayMs - 90)
       if (waitBeforeHide === 0) {
         doCaptureAfterHide()
       } else {
@@ -1292,7 +1292,7 @@ export class WindowManager {
           this._emitWallpaperStatus()
           // Recapture Glass backdrops once the native live wallpaper paints its first frame
           if (this.config.get('appearance')?.surface === 'glass') {
-            this.refreshGlassBackdrops(900)
+            this.refreshGlassBackdrops(1500)
           }
           return
         }
@@ -1516,7 +1516,7 @@ export class WindowManager {
       if (hidSettings) {
         setTimeout(() => {
           if (!settings!.isDestroyed()) settings!.setOpacity(1)
-        }, 340)
+        }, 380)
       }
     }, delayMs)
   }

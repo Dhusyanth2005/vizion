@@ -11,7 +11,9 @@ use std::thread;
 use std::time::Duration;
 
 mod controls;
+mod exporter;
 mod mf_player;
+mod recorder;
 mod wallpaper;
 mod winrt;
 
@@ -589,6 +591,24 @@ fn main() {
                                 }
                             } else if let Some(wp_path) = qop.strip_prefix("WP_SET:") {
                                 Some(wallpaper::set_static_wallpaper(wp_path))
+                            } else if let Some(rec_json) = qop.strip_prefix("REC_START:") {
+                                Some(recorder::start(rec_json))
+                            } else if qop == "REC_PAUSE" {
+                                Some(recorder::pause_toggle())
+                            } else if qop == "REC_STOP" {
+                                Some(recorder::stop())
+                            } else if let Some(exp_json) = qop.strip_prefix("REC_EXPORT:") {
+                                let exp_owned = exp_json.to_string();
+                                let qid_owned = qid.to_string();
+                                let out_arc = Arc::clone(&stdout_stdin);
+                                thread::spawn(move || {
+                                    let res = exporter::export_mp4(&exp_owned, &out_arc);
+                                    if let Ok(mut out) = out_arc.lock() {
+                                        let _ = writeln!(out, "R:{qid_owned}:{res}");
+                                        let _ = out.flush();
+                                    }
+                                });
+                                None
                             } else {
                                 match qop {
                                     "BAT" => Some(controls::get_battery()),

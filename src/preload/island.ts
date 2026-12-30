@@ -44,6 +44,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   readClipboard:       ()                  => ipcRenderer.invoke('clipboard:read'),
   writeClipboard:      (item: any)         => ipcRenderer.invoke('clipboard:write', item),
   openExternal:        (url: string)       => ipcRenderer.invoke('system:openExternal', url),
+  getRecorderState:    ()                  => ipcRenderer.invoke('recorder:getState'),
+  getRecorderSources:  ()                  => ipcRenderer.invoke('recorder:getSources'),
+  startRecording:      (p?: { source?: string }) => ipcRenderer.invoke('recorder:start', p),
+  pauseRecording:      ()                  => ipcRenderer.invoke('recorder:pause'),
+  stopRecording:       ()                  => ipcRenderer.invoke('recorder:stop'),
+  onRecorderState:     (cb: (s: any) => void) => {
+    const fn = (_e: any, s: any) => cb(s)
+    ipcRenderer.on('recorder:state', fn)
+    return () => ipcRenderer.removeListener('recorder:state', fn)
+  },
   getPathForFile:      (file: File)        => webUtils.getPathForFile(file),
   pickFiles:           ()                  => ipcRenderer.invoke('files:pick'),
   openFile:            (p: string)         => ipcRenderer.invoke('files:open', p),

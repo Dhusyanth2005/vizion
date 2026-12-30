@@ -25,4 +25,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('wallpaper:status', fn)
     return () => ipcRenderer.removeListener('wallpaper:status', fn)
   },
+  pickRecorderDir: () => ipcRenderer.invoke('recorder:pickDir'),
+  openRecorderFolder: () => ipcRenderer.invoke('recorder:openFolder'),
+  listRecordings: () => ipcRenderer.invoke('recorder:list'),
+  deleteRecording: (path: string) => ipcRenderer.invoke('recorder:deleteFile', path),
+  openRecordingEditor: (videoPath: string) => ipcRenderer.invoke('recorder:openEditor', videoPath),
 })

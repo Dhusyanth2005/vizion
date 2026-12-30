@@ -14,6 +14,7 @@ export interface WindowRefs {
   focus: BrowserWindow | null
   wallpaper: BrowserWindow | null
   widgets: BrowserWindow | null
+  recorder: BrowserWindow | null
 }
 
 export class WindowManager {
@@ -25,8 +26,10 @@ export class WindowManager {
     launchpad: null,
     focus: null,
     wallpaper: null,
-    widgets: null
+    widgets: null,
+    recorder: null
   }
+  private _activeRecorderProject: { videoPath: string; eventsPath?: string } | null = null
 
   private _taskbarAutoHideTimer: ReturnType<typeof setTimeout> | null = null
   private _taskbarHideTimeout: ReturnType<typeof setTimeout> | null = null
@@ -834,6 +837,63 @@ export class WindowManager {
     })
 
     this.windows.controls = win
+    return win
+  }
+
+  getActiveRecorderProject(): { videoPath: string; eventsPath?: string } | null {
+    return this._activeRecorderProject
+  }
+
+  async createRecorderWindow(project: { videoPath: string; eventsPath?: string }): Promise<BrowserWindow> {
+    this._activeRecorderProject = project
+    if (this.windows.recorder && !this.windows.recorder.isDestroyed()) {
+      this.windows.recorder.webContents.send('recorder:projectLoaded', project)
+      this.windows.recorder.focus()
+      return this.windows.recorder
+    }
+
+    const { x: waX, y: waY, width: waW, height: waH } = screen.getPrimaryDisplay().workArea
+    const w = Math.min(1180, Math.max(960, Math.round(waW * 0.8)))
+    const h = Math.min(760, Math.max(620, Math.round(waH * 0.82)))
+    const win = new BrowserWindow({
+      width: w,
+      height: h,
+      x: Math.round(waX + (waW - w) / 2),
+      y: Math.round(waY + (waH - h) / 2),
+      minWidth: 940,
+      minHeight: 600,
+      title: 'VizionDeck Studio',
+      frame: false,
+      transparent: false,
+      backgroundColor: '#0c0c10',
+      autoHideMenuBar: true,
+      resizable: true,
+      webPreferences: {
+        preload: join(__dirname, '../preload/recorder.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: false,
+        webSecurity: false,
+      },
+    })
+
+    win.removeMenu()
+    if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+      win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/recorder/index.html`)
+    } else {
+      win.loadFile(join(__dirname, '../renderer/recorder/index.html'))
+    }
+
+    win.on('ready-to-show', () => {
+      if (!win.isDestroyed()) {
+        win.show()
+        win.focus()
+      }
+    })
+    win.on('closed', () => {
+      this.windows.recorder = null
+    })
+    this.windows.recorder = win
     return win
   }
 

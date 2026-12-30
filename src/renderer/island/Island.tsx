@@ -13,7 +13,7 @@ import {
   SkipBack, SkipForward, Play, Pause,
   Wifi, Bluetooth, Moon, Volume2, VolumeX, Sun, Battery, BatteryCharging,
   Mic, MicOff, Camera, ChevronDown, Minus, Plus, CloudSun, Clock,
-  ArrowDown, ArrowUp, Trash2, Copy, ExternalLink, FileText, FolderOpen, Upload, X, Check, Image as ImageIcon, List, Link2, RotateCcw, Cloud, CloudRain, CloudLightning, CloudSnow
+  ArrowDown, ArrowUp, Trash2, Copy, ExternalLink, FileText, FolderOpen, Upload, X, Check, Image as ImageIcon, List, Link2, RotateCcw, Cloud, CloudRain, CloudLightning, CloudSnow, Scissors, Square, Monitor, AppWindow
 } from 'lucide-react'
 import './island.css'
 import FileTypeIcon from './FileTypeIcon'
@@ -28,7 +28,7 @@ interface WifiInfo    { connected: boolean; ssid: string; signalStrength: number
 
 type Tab =
   | 'music' | 'web' | 'notifications' | 'files' | 'clipboard'
-  | 'dashboard' | 'controls' | 'calls' | 'screentime'
+  | 'dashboard' | 'controls' | 'calls' | 'screentime' | 'recorder'
 
 const PILL_W = 220; const PILL_H = 36
 const EXP_W  = 500; const EXP_H  = 220
@@ -40,6 +40,18 @@ export const Island: React.FC = () => {
   const ambientBg = config.notch.titleCardArt
   const [media,      setMedia]      = useState<MediaInfo | null>(null)
   const [artColor,   setArtColor]   = useState('#d8b4fe')
+  const [recState,   setRecState]   = useState<{
+    recording: boolean
+    paused: boolean
+    startedAt: number
+    elapsedSec: number
+    source: string
+  }>({ recording: false, paused: false, startedAt: 0, elapsedSec: 0, source: 'screen:primary' })
+  const [recSources, setRecSources] = useState<{
+    screens: { id: string; name: string }[]
+    windows: { id: string; hwnd: number; name: string; icon?: string }[]
+  }>({ screens: [{ id: 'screen:primary', name: 'Entire Screen' }], windows: [] })
+  const [recSourceId, setRecSourceId] = useState('screen:primary')
 
   // Controls state
   const [volume,     setVolumeVal]  = useState(75)
@@ -246,7 +258,7 @@ export const Island: React.FC = () => {
   const isGlass       = !ambientActive && config.appearance.surface === 'glass'
   const isNotchMode   = config.notch.mode === 'notch'
   const currentRadius = expanded ? Math.max(14, config.appearance.cornerRadius + 6) : activeReminder ? 24 : (isNotchMode ? 14 : 999)
-  const restPillW     = (!expanded && !activeReminder && !liveNotif && media && !config.notch.showRestingTitle) ? 128 : PILL_W
+  const restPillW     = (!expanded && !activeReminder && !liveNotif && !recState.recording && media && !config.notch.showRestingTitle) ? 128 : PILL_W
   const notchEar      = isNotchMode ? 14 : 0
   const targetW       = (expanded ? EXP_W : activeReminder ? 480 : restPillW) + notchEar * 2
   const targetH       = expanded ? (tab === 'dashboard' && showReminderForm ? EXP_H + 50 : EXP_H) : activeReminder ? 74 : PILL_H
@@ -583,6 +595,33 @@ export const Island: React.FC = () => {
     return () => { alive = false; clearInterval(id) }
   }, [expanded, tab, api])
 
+  // ── Screen Recorder state & sources ─────────────────────────────────────
+  useEffect(() => {
+    let alive = true
+    api?.getRecorderState?.().then((s: any) => {
+      if (alive && s) setRecState(s)
+    }).catch(() => {})
+    const off = api?.onRecorderState?.((s: any) => {
+      if (s) setRecState(s)
+    })
+    return () => { alive = false; off?.() }
+  }, [api])
+
+  useEffect(() => {
+    if (!expanded || tab !== 'recorder') return
+    let alive = true
+    api?.getRecorderSources?.().then((src: any) => {
+      if (alive && src) setRecSources(src)
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [expanded, tab, api])
+
+  const fmtRecTime = (sec: number) => {
+    const m = Math.floor(sec / 60)
+    const s = sec % 60
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+  }
+
   // ── Clipboard refresh when Clipboard tab opens ─────────────────────────
   useEffect(() => {
     if (!expanded || tab !== 'clipboard') return
@@ -876,6 +915,7 @@ export const Island: React.FC = () => {
     }
   }, [camActive])
 
+  const recorderEnabled = config.recording?.enabled !== false
   const TAB_ITEMS: { id: Tab; Icon: React.FC<any>; title: string }[] = [
     { id: 'music',         Icon: Music,             title: 'Music'         },
     { id: 'web',           Icon: Globe,             title: 'Quick Links'   },
@@ -884,6 +924,7 @@ export const Island: React.FC = () => {
     { id: 'clipboard',     Icon: Clipboard,         title: 'Clipboard'     },
     { id: 'dashboard',     Icon: LayoutGrid,        title: 'Dashboard'     },
     { id: 'screentime',    Icon: Clock,             title: 'Screen Time'   },
+    ...(recorderEnabled ? [{ id: 'recorder' as Tab, Icon: Scissors, title: 'Screen Recorder' }] : []),
     { id: 'controls',      Icon: SlidersHorizontal, title: 'Controls'      },
     { id: 'calls',         Icon: Headphones,        title: 'Calls & Audio' },
   ]
@@ -1089,7 +1130,13 @@ export const Island: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { delay: 0.06, duration: 0.14 } }}
           >
-              {liveNotif ? (
+              {recState.recording ? (
+                <div className="pill-rec" onClick={() => { setTab('recorder'); doExpand() }}>
+                  <span className={`pill-rec-dot${recState.paused ? ' paused' : ''}`} />
+                  <span className="pill-rec-label">{recState.paused ? 'PAUSED' : 'REC'}</span>
+                  <span className="pill-rec-time">{fmtRecTime(recState.elapsedSec)}</span>
+                </div>
+              ) : liveNotif ? (
                 <div className="pill-media" onClick={() => { setTab('notifications'); setUnreadNotif(false); doExpand() }}>
                   <div className="pill-art-placeholder" style={{ background: 'rgba(255, 255, 255, 0.14)', color: '#ffffff' }}>
                     <Bell size={12} strokeWidth={2.2} />
@@ -1845,6 +1892,116 @@ export const Island: React.FC = () => {
                               })}
                             </div>
                           )}
+                        </div>
+                      </motion.div>
+                    )
+                  })()}
+
+                  {/* ── 4b. SCREEN RECORDER TAB ── */}
+                  {tab === 'recorder' && (() => {
+                    const recCfg = config.recording ?? {
+                      enabled: true,
+                      hotkey: 'Ctrl+Shift+F9',
+                      fps: 60 as const,
+                      quality: '1080p' as const,
+                      micEnabled: true,
+                      systemAudioEnabled: true,
+                      autoZoom: true,
+                      zoomLevel: 1.8,
+                      cursorSmooth: 0.65,
+                      outputDir: '',
+                    }
+                    const winList = recSources.windows.slice(0, 6)
+                    return (
+                      <motion.div key="recorder" className="rec-tab"
+                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                      >
+                        <div className="rec-left">
+                          <div className="rec-section-title">Capture Source</div>
+                          <div className="rec-sources">
+                            {recSources.screens.map((s) => (
+                              <button
+                                key={s.id}
+                                type="button"
+                                className={`rec-source-btn${recSourceId === s.id ? ' active' : ''}`}
+                                onClick={() => setRecSourceId(s.id)}
+                              >
+                                <Monitor size={12} />
+                                <span>{s.name}</span>
+                              </button>
+                            ))}
+                            {winList.map((w) => (
+                              <button
+                                key={w.id}
+                                type="button"
+                                className={`rec-source-btn${recSourceId === w.id ? ' active' : ''}`}
+                                onClick={() => setRecSourceId(w.id)}
+                                title={w.name}
+                              >
+                                <AppWindow size={12} />
+                                <span>{w.name}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="rec-right">
+                          <div className="rec-timer-row">
+                            <span className={`rec-live-dot${recState.recording ? (recState.paused ? ' paused' : ' active') : ''}`} />
+                            <span className="rec-timer">{fmtRecTime(recState.elapsedSec)}</span>
+                            <span className="rec-meta">{recCfg.quality.toUpperCase()} · {recCfg.fps} FPS</span>
+                          </div>
+
+                          <div className="rec-audio-row">
+                            <button
+                              type="button"
+                              className={`rec-toggle-pill${recCfg.micEnabled ? ' on' : ''}`}
+                              onClick={() => patchConfig({ recording: { micEnabled: !recCfg.micEnabled } })}
+                            >
+                              {recCfg.micEnabled ? <Mic size={11} /> : <MicOff size={11} />}
+                              <span>Mic</span>
+                            </button>
+                            <button
+                              type="button"
+                              className={`rec-toggle-pill${recCfg.systemAudioEnabled ? ' on' : ''}`}
+                              onClick={() => patchConfig({ recording: { systemAudioEnabled: !recCfg.systemAudioEnabled } })}
+                            >
+                              {recCfg.systemAudioEnabled ? <Volume2 size={11} /> : <VolumeX size={11} />}
+                              <span>System</span>
+                            </button>
+                          </div>
+
+                          <div className="rec-actions">
+                            {!recState.recording ? (
+                              <button
+                                type="button"
+                                className="rec-start-btn"
+                                onClick={() => api?.startRecording?.({ source: recSourceId })}
+                              >
+                                <span className="rec-start-dot" />
+                                <span>Start Recording</span>
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="rec-ctrl-btn"
+                                  onClick={() => api?.pauseRecording?.()}
+                                >
+                                  {recState.paused ? <Play size={12} /> : <Pause size={12} />}
+                                  <span>{recState.paused ? 'Resume' : 'Pause'}</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="rec-stop-btn"
+                                  onClick={() => api?.stopRecording?.()}
+                                >
+                                  <Square size={11} fill="currentColor" />
+                                  <span>Stop</span>
+                                </button>
+                              </>
+                            )}
+                          </div>
                         </div>
                       </motion.div>
                     )

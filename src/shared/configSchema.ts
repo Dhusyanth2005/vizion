@@ -199,6 +199,19 @@ export interface WidgetsConfig {
   todos: TodoItem[]
 }
 
+export interface RecordingConfig {
+  enabled: boolean
+  hotkey: string
+  fps: 30 | 60
+  quality: '1080p' | '4k'
+  micEnabled: boolean
+  systemAudioEnabled: boolean
+  autoZoom: boolean
+  zoomLevel: number
+  cursorSmooth: number
+  outputDir: string
+}
+
 export interface AppConfig {
   taskbar: TaskbarConfig
   island: IslandConfig
@@ -207,6 +220,7 @@ export interface AppConfig {
   launchpad: LaunchpadConfig
   wallpaper: WallpaperConfig
   widgets: WidgetsConfig
+  recording: RecordingConfig
   hideWindowsTaskbar: boolean
   launchAtStartup: boolean
   theme: 'dark' | 'light' | 'auto'
@@ -284,6 +298,18 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     taskmanager: { enabled: false, x: 310, y: 210 },
     screentime: { enabled: false, x: 310, y: 360 },
     todos: [],
+  },
+  recording: {
+    enabled: true,
+    hotkey: 'Ctrl+Shift+F9',
+    fps: 60,
+    quality: '1080p',
+    micEnabled: true,
+    systemAudioEnabled: true,
+    autoZoom: true,
+    zoomLevel: 1.8,
+    cursorSmooth: 0.65,
+    outputDir: '',
   },
   hideWindowsTaskbar: true,
   launchAtStartup: false,

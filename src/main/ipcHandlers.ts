@@ -1,8 +1,8 @@
-import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, nativeImage, net, Menu } from 'electron'
+import { app, BrowserWindow, ipcMain, clipboard, shell, dialog, nativeImage, net, Menu, globalShortcut } from 'electron'
 import { basename, join } from 'path'
 import { execFile, spawn } from 'child_process'
 import { createHash } from 'crypto'
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'fs'
 import os from 'os'
 import { native } from './nativeBridge'
 import { screenTime } from './screenTime'
@@ -657,6 +657,250 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
   ipcMain.handle('wallpaper:sync', async () => {
     await wm.syncWallpaper()
     return wm.getWallpaperStatus()
+  })
+
+  // ─── Screen Recorder (Phase R1 state + sources + storage) ──────────────────
+  const getRecorderOutDir = () => {
+    const custom = config.get('recording')?.outputDir?.trim()
+    const dir = custom || join(app.getPath('videos'), 'VizionDeck Recordings')
+    try { if (!existsSync(dir)) mkdirSync(dir, { recursive: true }) } catch { /* ignore */ }
+    return dir
+  }
+  let recState: { recording: boolean; paused: boolean; startedAt: number; elapsedSec: number; source: string } = {
+    recording: false,
+    paused: false,
+    startedAt: 0,
+    elapsedSec: 0,
+    source: 'screen',
+  }
+  let recTicker: ReturnType<typeof setInterval> | null = null
+  const emitRecState = () => {
+    const island = wm.get('island')
+    if (island && !island.isDestroyed()) {
+      island.webContents.send('recorder:state', recState)
+    }
+  }
+  ipcMain.handle('recorder:getState', () => recState)
+  ipcMain.handle('recorder:getSources', async () => {
+    const apps = await native.getRunningApps().catch(() => [])
+    return {
+      screens: [{ id: 'screen:primary', name: 'Entire Screen' }],
+      windows: (Array.isArray(apps) ? apps : []).map((a) => ({
+        id: `win:${a.hwnd}`,
+        hwnd: a.hwnd,
+        name: a.title || a.exe,
+        icon: a.icon,
+      })),
+    }
+  })
+  const startRecordingSession = async (source?: string) => {
+    if (recState.recording) return recState
+    const cfg = config.get('recording')
+    const src = source || 'screen:primary'
+    const res = await native.startRecording({
+      outDir: getRecorderOutDir(),
+      source: src,
+      fps: cfg?.fps ?? 60,
+      quality: cfg?.quality ?? '1080p',
+      micEnabled: cfg?.micEnabled ?? true,
+      sysAudioEnabled: cfg?.systemAudioEnabled ?? true,
+    })
+    if (!res.ok) {
+      return recState
+    }
+    recState = {
+      recording: true,
+      paused: false,
+      startedAt: Date.now(),
+      elapsedSec: 0,
+      source: src,
+    }
+    if (recTicker) clearInterval(recTicker)
+    recTicker = setInterval(() => {
+      if (recState.recording && !recState.paused) {
+        recState = { ...recState, elapsedSec: recState.elapsedSec + 1 }
+        emitRecState()
+      }
+    }, 1000)
+    emitRecState()
+    return recState
+  }
+
+  const stopRecordingSession = async () => {
+    if (recTicker) { clearInterval(recTicker); recTicker = null }
+    const wasRecording = recState.recording
+    recState = { recording: false, paused: false, startedAt: 0, elapsedSec: 0, source: 'screen:primary' }
+    emitRecState()
+    const res = wasRecording ? await native.stopRecording() : { ok: false }
+    if (res.ok && res.videoPath) {
+      const win = await wm.createRecorderWindow({ videoPath: res.videoPath, eventsPath: res.eventsPath })
+      if (!win.isDestroyed()) {
+        win.show()
+        win.focus()
+        win.moveTop()
+      }
+    }
+    return { ...recState, result: res }
+  }
+
+  ipcMain.handle('recorder:openEditor', (_e, videoPath: string) => {
+    if (!videoPath || !existsSync(videoPath)) return false
+    const eventsPath = videoPath.replace(/\.(mp4|webm|gif)$/i, '.events.json')
+    void wm.createRecorderWindow({
+      videoPath,
+      eventsPath: existsSync(eventsPath) ? eventsPath : undefined,
+    })
+    return true
+  })
+
+  ipcMain.handle('recorder:getProject', () => {
+    const proj = wm.getActiveRecorderProject()
+    if (!proj) return null
+    let events: any = null
+    let savedProject: any = null
+    try {
+      if (proj.eventsPath && existsSync(proj.eventsPath)) {
+        events = JSON.parse(readFileSync(proj.eventsPath, 'utf8'))
+      }
+    } catch { /* ignore */ }
+    try {
+      const projPath = proj.videoPath.replace(/\.(mp4|webm|gif)$/i, '.project.json')
+      if (existsSync(projPath)) {
+        savedProject = JSON.parse(readFileSync(projPath, 'utf8'))
+      }
+    } catch { /* ignore */ }
+    return { ...proj, events, savedProject }
+  })
+
+  ipcMain.handle('recorder:saveProject', (_e, projectJson: string) => {
+    const proj = wm.getActiveRecorderProject()
+    if (!proj) return false
+    try {
+      const projPath = proj.videoPath.replace(/\.(mp4|webm|gif)$/i, '.project.json')
+      writeFileSync(projPath, projectJson, 'utf8')
+      return true
+    } catch {
+      return false
+    }
+  })
+
+  ipcMain.handle('recorder:showInFolder', (_e, filePath: string) => {
+    if (filePath && existsSync(filePath)) shell.showItemInFolder(filePath)
+  })
+
+  ipcMain.handle('recorder:openFile', (_e, filePath: string) => {
+    if (filePath && existsSync(filePath)) shell.openPath(filePath)
+  })
+
+  ipcMain.handle('recorder:exportMp4', async (_e, project: any) => {
+    const proj = wm.getActiveRecorderProject()
+    if (!proj) return { ok: false, error: 'No active project' }
+    const win = wm.get('recorder') ?? undefined
+    const defaultPath = proj.videoPath.replace(/\.(mp4|webm|gif)$/i, '_studio.mp4')
+    const saveRes = await dialog.showSaveDialog(win as any, {
+      title: 'Export Studio MP4',
+      defaultPath,
+      filters: [{ name: 'MP4 Video', extensions: ['mp4'] }],
+    })
+    if (saveRes.canceled || !saveRes.filePath) return { ok: false, canceled: true }
+
+    const off = native.onExportProgress((pct) => {
+      const recWin = wm.get('recorder')
+      if (recWin && !recWin.isDestroyed()) {
+        recWin.webContents.send('recorder:exportProgress', pct)
+      }
+    })
+    try {
+      const res = await native.exportRecordingMp4({
+        videoPath: proj.videoPath,
+        eventsPath: proj.eventsPath,
+        outPath: saveRes.filePath,
+        project,
+      })
+      return res
+    } finally {
+      off()
+    }
+  })
+
+  ipcMain.handle('recorder:windowAction', (_e, action: 'minimize' | 'maximize' | 'close') => {
+    const win = wm.get('recorder')
+    if (!win || win.isDestroyed()) return
+    if (action === 'minimize') win.minimize()
+    else if (action === 'maximize') {
+      if (win.isMaximized()) win.unmaximize()
+      else win.maximize()
+    } else if (action === 'close') {
+      win.close()
+    }
+  })
+
+  ipcMain.handle('recorder:start', (_e, payload?: { source?: string }) =>
+    startRecordingSession(payload?.source)
+  )
+  ipcMain.handle('recorder:pause', async () => {
+    if (!recState.recording) return recState
+    const res = await native.pauseRecording()
+    if (res.ok) {
+      recState = { ...recState, paused: Boolean(res.paused) }
+      emitRecState()
+    }
+    return recState
+  })
+  ipcMain.handle('recorder:stop', () => stopRecordingSession())
+
+  try {
+    const recCfg = config.get('recording')
+    if (recCfg?.enabled !== false) {
+      const accel = (recCfg?.hotkey || 'Ctrl+Shift+F9').replace(/Ctrl/gi, 'CommandOrControl')
+      globalShortcut.register(accel, () => {
+        if (recState.recording) {
+          void stopRecordingSession()
+        } else {
+          void startRecordingSession('screen:primary')
+        }
+      })
+    }
+  } catch { /* ignore hotkey registration failure */ }
+  ipcMain.handle('recorder:pickDir', async () => {
+    const parent = wm.get('settings') ?? undefined
+    const res = await dialog.showOpenDialog(parent as any, {
+      title: 'Choose Recordings Folder',
+      defaultPath: getRecorderOutDir(),
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (res.canceled || !res.filePaths[0]) return null
+    const dir = res.filePaths[0]
+    const cur = config.get('recording')
+    config.patch({ recording: { ...cur, outputDir: dir } })
+    return dir
+  })
+  ipcMain.handle('recorder:openFolder', () => {
+    shell.openPath(getRecorderOutDir())
+  })
+  ipcMain.handle('recorder:list', () => {
+    const dir = getRecorderOutDir()
+    try {
+      return readdirSync(dir)
+        .filter((f) => /\.(mp4|gif|webm)$/i.test(f))
+        .map((f) => {
+          const full = join(dir, f)
+          const st = statSync(full)
+          return { name: f, path: full, size: st.size, mtimeMs: st.mtimeMs }
+        })
+        .sort((a, b) => b.mtimeMs - a.mtimeMs)
+        .slice(0, 20)
+    } catch {
+      return []
+    }
+  })
+  ipcMain.handle('recorder:deleteFile', (_e, filePath: string) => {
+    try {
+      if (filePath && existsSync(filePath)) unlinkSync(filePath)
+      return true
+    } catch {
+      return false
+    }
   })
 
   // ─── Start background push loops ───────────────────────────────────────────

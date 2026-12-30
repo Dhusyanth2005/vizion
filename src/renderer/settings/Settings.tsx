@@ -41,6 +41,9 @@ import {
   Settings as SettingsIcon,
   ChevronLeft,
   ChevronRight,
+  Scissors,
+  Trash2,
+  FolderOpen,
   type LucideIcon,
 } from 'lucide-react'
 import previewCover from './preview-cover.jpg'
@@ -68,6 +71,7 @@ type Tab =
   | 'launchpad'
   | 'widget'
   | 'wallpaper'
+  | 'recording'
   | 'about'
 
 /* ---------- Icons (lucide-react) ---------- */
@@ -79,6 +83,7 @@ const icons: Record<Tab, LucideIcon> = {
   launchpad: Rocket,
   widget: Blocks,
   wallpaper: ImageIcon,
+  recording: Scissors,
   about: Info,
 }
 
@@ -90,6 +95,7 @@ const tabs: { id: Tab; label: string }[] = [
   { id: 'launchpad', label: 'Launchpad' },
   { id: 'widget', label: 'Widget' },
   { id: 'wallpaper', label: 'Wallpaper' },
+  { id: 'recording', label: 'Recording' },
   { id: 'about', label: 'About' },
 ]
 
@@ -137,6 +143,11 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
   { tab: 'wallpaper', label: 'Wallpaper images', desc: 'Apply static images directly via Windows (0% RAM / GPU).', keywords: 'static image upload' },
   { tab: 'wallpaper', label: 'Show live wallpaper', desc: 'Play animated MP4/WebM/MOV/MKV/GIF behind desktop icons.', keywords: 'video live wallpaper animated' },
   { tab: 'wallpaper', label: 'Playback speed & mute', desc: 'Adjust live wallpaper speed, mute audio, and pause on fullscreen/battery.', keywords: 'speed mute pause fullscreen battery' },
+  // Recording
+  { tab: 'recording', label: 'Enable Screen Recorder', desc: 'Show the Scissors recorder tab in the Notch and enable global shortcut.', keywords: 'record screen capture video scissors studio' },
+  { tab: 'recording', label: 'Frame Rate & Resolution', desc: 'Choose 30/60 FPS and 1080p or 4K capture quality.', keywords: 'fps 60 30 1080p 4k quality' },
+  { tab: 'recording', label: 'Auto-Zoom & Cursor Smoothing', desc: 'Configure automatic click zoom level and cursor path smoothing.', keywords: 'zoom cursor smooth click studio' },
+  { tab: 'recording', label: 'Recording Output Folder', desc: 'Choose where recordings are saved and manage recent captures.', keywords: 'folder output directory recordings mp4' },
   // About
   { tab: 'about', label: 'Software Update', desc: 'Check GitHub Releases for the latest VizionDeck version.', keywords: 'version update github' },
 ]
@@ -263,6 +274,16 @@ export const Settings: React.FC = () => {
   const setTaskbarMode = (mode: TaskbarMode) => patchConfig({ taskbar: { mode } })
   const launchpadLook = config.launchpad?.look ?? 'classic'
   const setLaunchpadLook = (look: LaunchpadLook) => patchConfig({ launchpad: { look } })
+
+  const [recFiles, setRecFiles] = useState<{ name: string; path: string; size: number; mtimeMs: number }[]>([])
+  const refreshRecordings = () => {
+    ;(window as any).electronAPI?.listRecordings?.().then((list: any) => {
+      if (Array.isArray(list)) setRecFiles(list)
+    }).catch(() => {})
+  }
+  useEffect(() => {
+    if (tab === 'recording') refreshRecordings()
+  }, [tab])
   const showDockedEffect = config.taskbar.showDockedEffect
   const setShowDockedEffect = (showDockedEffect: boolean) => patchConfig({ taskbar: { showDockedEffect } })
   const taskbarAutoHide = config.taskbar.autohide
@@ -952,7 +973,7 @@ export const Settings: React.FC = () => {
                 </div>
               </div>
             )
-          })() : tab !== 'general' && tab !== 'wallpaper' && tab !== 'widget' && (() => {
+          })() : tab !== 'general' && tab !== 'wallpaper' && tab !== 'widget' && tab !== 'recording' && (() => {
             const isNotch = notchMode === 'notch'
             const ear = 14
             const restW = showRestingTitle ? (isNotch ? 240 : 220) : (isNotch ? 148 : 128)
@@ -1447,44 +1468,153 @@ export const Settings: React.FC = () => {
           <section key={tab} style={styles.page}>
             <h2 style={styles.pageTitle}>{activeLabel}</h2>
             {tab === 'general' ? (
-              <div style={styles.card}>
-                <div style={styles.row}>
-                  <div style={styles.rowText}>
-                    <div style={styles.rowLabel}>Run at startup</div>
-                    <div style={styles.rowDesc}>
-                      Automatically launch VizionDeck when you sign in to Windows so your notch and taskbar are ready right away.
+              <>
+                <div style={styles.card}>
+                  <div style={styles.row}>
+                    <div style={styles.rowText}>
+                      <div style={styles.rowLabel}>Run at startup</div>
+                      <div style={styles.rowDesc}>
+                        Automatically launch VizionDeck when you sign in to Windows so your notch and taskbar are ready right away.
+                      </div>
                     </div>
+                    <Toggle checked={runAtStartup} onChange={setRunAtStartup} label="Run at startup" />
                   </div>
-                  <Toggle checked={runAtStartup} onChange={setRunAtStartup} label="Run at startup" />
+                  <div style={styles.rowLast}>
+                    <div style={styles.rowText}>
+                      <div style={styles.rowLabel}>Turn off VizionDeck</div>
+                      <div style={styles.rowDesc}>
+                        Quit VizionDeck and restore the original Windows taskbar and wallpaper.
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void (window as any).electronAPI?.quitApp?.()}
+                      style={{
+                        height: 32,
+                        padding: '0 14px',
+                        borderRadius: 8,
+                        border: '1px solid rgba(239, 68, 68, 0.35)',
+                        background: 'rgba(239, 68, 68, 0.16)',
+                        color: '#f87171',
+                        fontSize: 12.5,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                        fontFamily: 'inherit',
+                      }}
+                    >
+                      Turn Off
+                    </button>
+                  </div>
                 </div>
-                <div style={styles.rowLast}>
-                  <div style={styles.rowText}>
-                    <div style={styles.rowLabel}>Turn off VizionDeck</div>
-                    <div style={styles.rowDesc}>
-                      Quit VizionDeck and restore the original Windows taskbar and wallpaper.
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void (window as any).electronAPI?.quitApp?.()}
-                    style={{
-                      height: 32,
-                      padding: '0 14px',
+
+                <div style={{
+                  ...styles.card,
+                  padding: '16px 18px',
+                  background: `linear-gradient(135deg, ${config.appearance.accentColor}1c, rgba(255,255,255,0.025))`,
+                  border: '1px solid rgba(255,255,255,0.10)',
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                    <div style={{
+                      width: 30,
+                      height: 30,
                       borderRadius: 8,
-                      border: '1px solid rgba(239, 68, 68, 0.35)',
-                      background: 'rgba(239, 68, 68, 0.16)',
-                      color: '#f87171',
-                      fontSize: 12.5,
-                      fontWeight: 600,
-                      cursor: 'pointer',
+                      background: `${config.appearance.accentColor}28`,
+                      color: config.appearance.accentColor,
+                      display: 'grid',
+                      placeItems: 'center',
                       flexShrink: 0,
-                      fontFamily: 'inherit',
-                    }}
-                  >
-                    Turn Off
-                  </button>
+                    }}>
+                      <LayoutGrid size={15} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 14, fontWeight: 650, color: '#fff' }}>
+                        Everything in VizionDeck
+                      </div>
+                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.62)' }}>
+                        A lightweight Windows 11 desktop suite — click any feature below to customize it.
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                    gap: 10,
+                  }}>
+                    {[
+                      {
+                        id: 'notch' as Tab,
+                        Icon: PanelTop,
+                        title: 'Dynamic Notch & Island',
+                        desc: 'Hover-activated top pill with live music, lyrics, notifications, clipboard, file shelf, focus timer, and screen time.',
+                      },
+                      {
+                        id: 'taskbar' as Tab,
+                        Icon: Dock,
+                        title: 'macOS-Style Taskbar',
+                        desc: 'Floating, docked, or blurred bottom dock with smooth icon magnification, auto-hide, and native taskbar replacement.',
+                      },
+                      {
+                        id: 'launchpad' as Tab,
+                        Icon: Rocket,
+                        title: 'App Launchpad',
+                        desc: 'Instant categorized app launcher with Classic fullscreen or compact macOS Applications card layouts.',
+                      },
+                      {
+                        id: 'widget' as Tab,
+                        Icon: Blocks,
+                        title: 'Desktop Widgets',
+                        desc: 'Draggable, resizable Weather, Calendar, To-Do, Date & Time, Focus, Task Manager, and Screen Timer widgets.',
+                      },
+                      {
+                        id: 'wallpaper' as Tab,
+                        Icon: ImageIcon,
+                        title: 'Static & Live Wallpapers',
+                        desc: 'Zero-RAM static Windows wallpapers or animated MP4/WebM/GIF loops that pause automatically on fullscreen or battery.',
+                      },
+                      {
+                        id: 'recording' as Tab,
+                        Icon: Scissors,
+                        title: 'Studio Screen Recorder',
+                        desc: 'Notch-integrated 60 FPS screen & audio recorder with auto-zoom on clicks, smooth cursor, and 0 MB idle RAM.',
+                      },
+                      {
+                        id: 'appearance' as Tab,
+                        Icon: Palette,
+                        title: 'Liquid Glass & Themes',
+                        desc: 'Refractive Liquid Glass, Black, White, Forest, and custom accent colors synced dynamically with your music or wallpaper.',
+                      },
+                    ].map(({ id, Icon, title, desc }) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setTab(id)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '11px 12px',
+                          borderRadius: 11,
+                          background: 'rgba(255,255,255,0.04)',
+                          border: '1px solid rgba(255,255,255,0.07)',
+                          cursor: 'pointer',
+                          fontFamily: 'inherit',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 5,
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                          <Icon size={14} color={config.appearance.accentColor} />
+                          <span style={{ fontSize: 12.5, fontWeight: 600, color: '#fff' }}>{title}</span>
+                        </div>
+                        <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.58)', lineHeight: 1.45 }}>
+                          {desc}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              </>
             ) : tab === 'appearance' ? (
               <div style={styles.card}>
                 {/* Accent color */}
@@ -2792,6 +2922,280 @@ export const Settings: React.FC = () => {
                   </div>
                     </>
                   )}
+                </>
+              )
+            })() : tab === 'recording' ? (() => {
+              const rec = config.recording
+              const patchRec = (patch: Partial<typeof rec>) => patchConfig({ recording: patch })
+              return (
+                <>
+                  <div style={{
+                    ...styles.card,
+                    padding: '16px 18px',
+                    background: 'linear-gradient(135deg, rgba(255,69,58,0.12), rgba(255,255,255,0.03))',
+                    border: '1px solid rgba(255,255,255,0.10)',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                      <div style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: 8,
+                        background: 'rgba(255,69,58,0.18)',
+                        color: '#ff6b63',
+                        display: 'grid',
+                        placeItems: 'center',
+                        flexShrink: 0,
+                      }}>
+                        <Scissors size={15} />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 650, color: '#fff' }}>
+                          VizionDeck Studio Recorder
+                        </div>
+                        <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.62)' }}>
+                          Cinematic screen recording built into the Notch with zero idle overhead.
+                        </div>
+                      </div>
+                    </div>
+                    <div style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                      gap: 10,
+                      marginTop: 10,
+                    }}>
+                      <div style={{ padding: '9px 11px', borderRadius: 10, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: '#fff', marginBottom: 2 }}>Auto-Zoom & Smooth Cursor</div>
+                        <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.58)', lineHeight: 1.4 }}>
+                          Tracks mouse clicks & keystrokes to generate smooth cinematic zoom keyframes and stabilized cursor motion.
+                        </div>
+                      </div>
+                      <div style={{ padding: '9px 11px', borderRadius: 10, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: '#fff', marginBottom: 2 }}>0 MB Idle RAM</div>
+                        <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.58)', lineHeight: 1.4 }}>
+                          Capture engine stays completely unloaded until you start recording from the Notch Scissors tab or hotkey.
+                        </div>
+                      </div>
+                      <div style={{ padding: '9px 11px', borderRadius: 10, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.06)' }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: '#fff', marginBottom: 2 }}>Notch Live Pill & Dual Audio</div>
+                        <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.58)', lineHeight: 1.4 }}>
+                          Captures 60 FPS screen/window video with Microphone + System Audio while showing a live REC timer in the Notch.
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={styles.card}>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Enable Screen Recorder</div>
+                        <div style={styles.rowDesc}>
+                          Show the Scissors recorder tab in the Notch. Uses 0 MB idle RAM when disabled.
+                        </div>
+                      </div>
+                      <Toggle
+                        checked={rec.enabled}
+                        onChange={(checked) => patchRec({ enabled: checked })}
+                        label="Enable Screen Recorder"
+                      />
+                    </div>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Global Hotkey</div>
+                        <div style={styles.rowDesc}>
+                          Start or stop screen recording from anywhere
+                        </div>
+                      </div>
+                      <span style={{
+                        padding: '5px 10px',
+                        borderRadius: 8,
+                        background: 'rgba(255,255,255,0.08)',
+                        border: '1px solid rgba(255,255,255,0.12)',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        color: 'rgba(255,255,255,0.9)',
+                      }}>
+                        {rec.hotkey}
+                      </span>
+                    </div>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Frame Rate</div>
+                        <div style={styles.rowDesc}>Capture smoothness (60 FPS recommended)</div>
+                      </div>
+                      <div style={styles.chipGrid}>
+                        {([30, 60] as const).map((fps) => (
+                          <button
+                            key={fps}
+                            type="button"
+                            onClick={() => patchRec({ fps })}
+                            style={{
+                              ...styles.chipBtn,
+                              ...(rec.fps === fps ? { background: config.appearance.accentColor, color: '#fff', borderColor: 'transparent' } : {}),
+                            }}
+                          >
+                            {fps} FPS
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div style={styles.rowLast}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Resolution</div>
+                        <div style={styles.rowDesc}>Maximum output capture quality</div>
+                      </div>
+                      <div style={styles.chipGrid}>
+                        {(['1080p', '4k'] as const).map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => patchRec({ quality: q })}
+                            style={{
+                              ...styles.chipBtn,
+                              ...(rec.quality === q ? { background: config.appearance.accentColor, color: '#fff', borderColor: 'transparent' } : {}),
+                            }}
+                          >
+                            {q.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={styles.card}>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Record Microphone</div>
+                        <div style={styles.rowDesc}>Capture default microphone input during recording</div>
+                      </div>
+                      <Toggle
+                        checked={rec.micEnabled}
+                        onChange={(checked) => patchRec({ micEnabled: checked })}
+                        label="Record Microphone"
+                      />
+                    </div>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Record System Audio</div>
+                        <div style={styles.rowDesc}>Capture desktop loopback audio during recording</div>
+                      </div>
+                      <Toggle
+                        checked={rec.systemAudioEnabled}
+                        onChange={(checked) => patchRec({ systemAudioEnabled: checked })}
+                        label="Record System Audio"
+                      />
+                    </div>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Auto-Zoom on Clicks</div>
+                        <div style={styles.rowDesc}>Automatically generate smooth zoom keyframes around mouse clicks</div>
+                      </div>
+                      <Toggle
+                        checked={rec.autoZoom}
+                        onChange={(checked) => patchRec({ autoZoom: checked })}
+                        label="Auto-Zoom on Clicks"
+                      />
+                    </div>
+                    <div style={styles.row}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Zoom Level ({rec.zoomLevel.toFixed(1)}x)</div>
+                        <div style={styles.rowDesc}>Default magnification for click-based auto-zoom</div>
+                      </div>
+                      <input
+                        type="range"
+                        min={1.2}
+                        max={2.5}
+                        step={0.1}
+                        value={rec.zoomLevel}
+                        onChange={(e) => patchRec({ zoomLevel: parseFloat(e.target.value) })}
+                        style={{ width: 140, accentColor: config.appearance.accentColor }}
+                      />
+                    </div>
+                    <div style={styles.rowLast}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Cursor Smoothing ({Math.round(rec.cursorSmooth * 100)}%)</div>
+                        <div style={styles.rowDesc}>Smooth out jittery mouse movements in exported videos</div>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.05}
+                        value={rec.cursorSmooth}
+                        onChange={(e) => patchRec({ cursorSmooth: parseFloat(e.target.value) })}
+                        style={{ width: 140, accentColor: config.appearance.accentColor }}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={styles.card}>
+                    <div style={recFiles.length > 0 ? styles.row : styles.rowLast}>
+                      <div style={styles.rowText}>
+                        <div style={styles.rowLabel}>Output Folder</div>
+                        <div style={styles.rowDesc}>
+                          {rec.outputDir || 'Videos\\VizionDeck Recordings'}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="button"
+                          style={styles.updateActionBtn}
+                          onClick={() => {
+                            ;(window as any).electronAPI?.pickRecorderDir?.().then((dir: string | null) => {
+                              if (dir) {
+                                patchRec({ outputDir: dir })
+                                refreshRecordings()
+                              }
+                            })
+                          }}
+                        >
+                          Change
+                        </button>
+                        <button
+                          type="button"
+                          style={styles.updateActionBtn}
+                          onClick={() => (window as any).electronAPI?.openRecorderFolder?.()}
+                        >
+                          <FolderOpen size={13} style={{ marginRight: 5, verticalAlign: '-2px' }} />
+                          Open
+                        </button>
+                      </div>
+                    </div>
+                    {recFiles.map((f, idx) => (
+                      <div key={f.path} style={idx === recFiles.length - 1 ? styles.rowLast : styles.row}>
+                        <div style={styles.rowText}>
+                          <div style={styles.rowLabel}>{f.name}</div>
+                          <div style={styles.rowDesc}>
+                            {(f.size / (1024 * 1024)).toFixed(1)} MB · {new Date(f.mtimeMs).toLocaleString()}
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            title="Open in Studio Editor"
+                            style={styles.updateActionBtn}
+                            onClick={() => (window as any).electronAPI?.openRecordingEditor?.(f.path)}
+                          >
+                            <Scissors size={13} style={{ marginRight: 5, verticalAlign: '-2px' }} />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete recording"
+                            style={{
+                              ...styles.updateActionBtn,
+                              padding: '6px 9px',
+                              color: '#ff6b6b',
+                            }}
+                            onClick={() => {
+                              ;(window as any).electronAPI?.deleteRecording?.(f.path).then(() => refreshRecordings())
+                            }}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </>
               )
             })() : tab === 'about' ? (

@@ -1965,6 +1965,204 @@ html, body, #root {
 /* Light theme overrides for Screen Time */
 .theme-light .st-pill { color: rgba(0, 0, 0, 0.62); }
 .theme-light .st-pill:hover { color: #111; background: rgba(0, 0, 0, 0.06); }
+
+/* ── Screen Recorder Pill & Tab ── */
+.pill-rec {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  padding: 0 14px;
+}
+.pill-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ff453a;
+  box-shadow: 0 0 8px rgba(255, 69, 58, 0.75);
+  animation: recPulse 1.2s ease-in-out infinite;
+}
+.pill-rec-dot.paused {
+  background: #ffd60a;
+  box-shadow: none;
+  animation: none;
+}
+.pill-rec-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ff6b63;
+}
+.pill-rec-time {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.92);
+}
+@keyframes recPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.85); }
+}
+
+.rec-tab {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 12px;
+  height: 100%;
+  padding: 4px 2px 2px;
+}
+.rec-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.rec-section-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(255, 255, 255, 0.5);
+}
+.rec-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.rec-sources::-webkit-scrollbar { display: none; }
+.rec-source-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.rec-source-btn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rec-source-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.rec-source-btn.active {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.34);
+  color: #fff;
+}
+
+.rec-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.rec-timer-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.rec-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+}
+.rec-live-dot.active {
+  background: #ff453a;
+  box-shadow: 0 0 8px rgba(255, 69, 58, 0.7);
+  animation: recPulse 1.2s ease-in-out infinite;
+}
+.rec-live-dot.paused {
+  background: #ffd60a;
+}
+.rec-timer {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.rec-meta {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.52);
+}
+.rec-audio-row {
+  display: flex;
+  gap: 6px;
+}
+.rec-toggle-pill {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+  font-weight: 500;
+}
+.rec-toggle-pill.on {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #fff;
+}
+.rec-actions {
+  display: flex;
+  gap: 6px;
+}
+.rec-start-btn,
+.rec-ctrl-btn,
+.rec-stop-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: none;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+}
+.rec-start-btn {
+  background: #ff453a;
+}
+.rec-start-btn:hover {
+  background: #ff594f;
+}
+.rec-start-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #fff;
+}
+.rec-ctrl-btn {
+  background: rgba(255, 255, 255, 0.14);
+}
+.rec-stop-btn {
+  background: #ff453a;
+}
 .theme-light .st-pill.active { background: rgba(0, 0, 0, 0.1); color: #111; }
 .theme-light .st-trash-btn { color: rgba(0, 0, 0, 0.45); }
 .theme-light .st-trash-btn:hover { background: rgba(0, 0, 0, 0.08); color: #111; }

@@ -975,6 +975,7 @@ const _win32FgListeners = new Set<(onDesktop: boolean) => void>()
 const _win32FgHwndListeners = new Set<(hwnd: number) => void>()
 const _win32AppsListeners = new Set<(apps: AppInfo[]) => void>()
 const _wpPauseListeners = new Set<(paused: boolean, reason: string) => void>()
+const _recExportListeners = new Set<(pct: number) => void>()
 let _lastFgDesktop: boolean | null = null
 let _lastWin32Apps: AppInfo[] | null = null
 
@@ -1058,6 +1059,11 @@ function attachWin32WatcherStdout(child: ReturnType<typeof spawn>, cleanupTmp = 
         for (const fn of _wpPauseListeners) { try { fn(true, reason) } catch { } }
       } else if (line === 'WP:RESUME') {
         for (const fn of _wpPauseListeners) { try { fn(false, '') } catch { } }
+      } else if (line.startsWith('REC_EXPORT:')) {
+        const pct = Number(line.slice(11).trim())
+        if (Number.isFinite(pct)) {
+          for (const fn of _recExportListeners) { try { fn(pct) } catch { } }
+        }
       } else if (line.startsWith('APPS:')) {
         const json = line.slice(5)
         decodeRunningApps(json, false).then((apps) => {
@@ -3235,6 +3241,138 @@ if ($ok) { 'ok' } else { 'err' }
     try {
       _win32Child.stdin.write(`WP_SPEED:${speed}\n`)
     } catch { /* ignore */ }
+  },
+
+  async startRecording(opts: {
+    outDir: string
+    source: string
+    fps: number
+    quality: string
+    micEnabled: boolean
+    sysAudioEnabled: boolean
+  }): Promise<{ ok: boolean; videoPath?: string; eventsPath?: string; error?: string }> {
+    ensureWin32Watcher()
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) {
+      return { ok: false, error: 'viziondeck-helper not running' }
+    }
+    const id = String(++_ctrlQueryId)
+    const raw = await new Promise<string>((resolve) => {
+      const timer = setTimeout(() => {
+        _ctrlPending.delete(id)
+        resolve('err:timeout')
+      }, 6000)
+      _ctrlPending.set(id, { resolve, timer })
+      try {
+        _win32Child!.stdin!.write(`Q:${id}:REC_START:${JSON.stringify(opts)}\n`)
+      } catch {
+        clearTimeout(timer)
+        _ctrlPending.delete(id)
+        resolve('err:write_failed')
+      }
+    })
+    if (raw.startsWith('err:')) return { ok: false, error: raw.slice(4) }
+    try {
+      return JSON.parse(raw)
+    } catch {
+      return { ok: false, error: raw }
+    }
+  },
+
+  async pauseRecording(): Promise<{ ok: boolean; paused?: boolean }> {
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) return { ok: false }
+    const id = String(++_ctrlQueryId)
+    const raw = await new Promise<string>((resolve) => {
+      const timer = setTimeout(() => {
+        _ctrlPending.delete(id)
+        resolve('err:timeout')
+      }, 3000)
+      _ctrlPending.set(id, { resolve, timer })
+      try {
+        _win32Child!.stdin!.write(`Q:${id}:REC_PAUSE\n`)
+      } catch {
+        clearTimeout(timer)
+        _ctrlPending.delete(id)
+        resolve('err:write_failed')
+      }
+    })
+    if (raw === 'ok:1') return { ok: true, paused: true }
+    if (raw === 'ok:0') return { ok: true, paused: false }
+    return { ok: false }
+  },
+
+  async stopRecording(): Promise<{
+    ok: boolean
+    videoPath?: string
+    eventsPath?: string
+    durationMs?: number
+    width?: number
+    height?: number
+    fps?: number
+    error?: string
+  }> {
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) {
+      return { ok: false, error: 'viziondeck-helper not running' }
+    }
+    const id = String(++_ctrlQueryId)
+    const raw = await new Promise<string>((resolve) => {
+      const timer = setTimeout(() => {
+        _ctrlPending.delete(id)
+        resolve('err:timeout')
+      }, 120_000)
+      _ctrlPending.set(id, { resolve, timer })
+      try {
+        _win32Child!.stdin!.write(`Q:${id}:REC_STOP\n`)
+      } catch {
+        clearTimeout(timer)
+        _ctrlPending.delete(id)
+        resolve('err:write_failed')
+      }
+    })
+    if (raw.startsWith('err:')) return { ok: false, error: raw.slice(4) }
+    try {
+      const parsed = JSON.parse(raw)
+      return { ok: true, ...parsed }
+    } catch {
+      return { ok: false, error: raw }
+    }
+  },
+
+  onExportProgress(cb: (pct: number) => void): () => void {
+    _recExportListeners.add(cb)
+    return () => { _recExportListeners.delete(cb) }
+  },
+
+  async exportRecordingMp4(opts: {
+    videoPath: string
+    eventsPath?: string
+    outPath: string
+    project: any
+  }): Promise<{ ok: boolean; outPath?: string; error?: string }> {
+    ensureWin32Watcher()
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable) {
+      return { ok: false, error: 'viziondeck-helper not running' }
+    }
+    const id = String(++_ctrlQueryId)
+    const raw = await new Promise<string>((resolve) => {
+      const timer = setTimeout(() => {
+        _ctrlPending.delete(id)
+        resolve('err:timeout')
+      }, 600_000)
+      _ctrlPending.set(id, { resolve, timer })
+      try {
+        _win32Child!.stdin!.write(`Q:${id}:REC_EXPORT:${JSON.stringify(opts)}\n`)
+      } catch {
+        clearTimeout(timer)
+        _ctrlPending.delete(id)
+        resolve('err:write_failed')
+      }
+    })
+    if (raw.startsWith('err:')) return { ok: false, error: raw.slice(4) }
+    try {
+      return JSON.parse(raw)
+    } catch {
+      return { ok: false, error: raw }
+    }
   },
 }
 

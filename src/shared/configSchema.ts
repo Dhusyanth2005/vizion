@@ -23,12 +23,12 @@ export const ACCENT_PRESETS = [
 ]
 
 export const FONT_OPTIONS = [
-  { id: 'segoe', label: 'Segoe UI', family: "'Segoe UI', system-ui, sans-serif" },
-  { id: 'bahnschrift', label: 'Bahnschrift', family: "'Bahnschrift', sans-serif" },
-  { id: 'calibri', label: 'Calibri', family: "'Calibri', sans-serif" },
-  { id: 'candara', label: 'Candara', family: "'Candara', sans-serif" },
-  { id: 'mono', label: 'Cascadia', family: "'Cascadia Mono', 'Cascadia Code', 'Consolas', monospace" },
   { id: 'inter', label: 'Inter', family: "'Inter', 'Segoe UI', sans-serif" },
+  { id: 'segoe', label: 'Segoe UI', family: "'Segoe UI', system-ui, sans-serif" },
+  { id: 'google-sans', label: 'Google Sans', family: "'Google Sans', 'Inter', 'Segoe UI', sans-serif" },
+  { id: 'raleway', label: 'Raleway', family: "'Raleway', 'Inter', 'Segoe UI', sans-serif" },
+  { id: 'playfair', label: 'Playfair Display', family: "'Playfair Display', Georgia, serif" },
+  { id: 'ubuntu', label: 'Ubuntu', family: "'Ubuntu', 'Inter', 'Segoe UI', sans-serif" },
 ]
 
 export const SURFACE_OPTIONS: {
@@ -43,11 +43,11 @@ export const SURFACE_OPTIONS: {
   {
     id: 'forest',
     label: 'Forest',
-    bg: 'rgba(0, 0, 0, 0.78)',
-    border: '1px solid rgba(255,255,255,0.1)',
+    bg: 'rgba(12, 18, 15, 0.88)',
+    border: '1px solid rgba(255,255,255,0.16)',
     text: '#ffffff',
-    subText: 'rgba(255,255,255,0.52)',
-    swatch: 'linear-gradient(135deg, rgba(255,255,255,0.14), rgba(0,0,0,0.88))',
+    subText: 'rgba(255,255,255,0.72)',
+    swatch: 'linear-gradient(135deg, rgba(164,210,184,0.22), rgba(10,16,13,0.94))',
   },
   {
     id: 'black',

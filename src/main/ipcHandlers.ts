@@ -666,14 +666,16 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
     try { if (!existsSync(dir)) mkdirSync(dir, { recursive: true }) } catch { /* ignore */ }
     return dir
   }
-  let recState: { recording: boolean; paused: boolean; startedAt: number; elapsedSec: number; source: string } = {
+  let recState: { recording: boolean; countdown: number; paused: boolean; startedAt: number; elapsedSec: number; source: string } = {
     recording: false,
+    countdown: 0,
     paused: false,
     startedAt: 0,
     elapsedSec: 0,
     source: 'screen',
   }
   let recTicker: ReturnType<typeof setInterval> | null = null
+  let recCountdownTimer: ReturnType<typeof setInterval> | null = null
   const emitRecState = () => {
     const island = wm.get('island')
     if (island && !island.isDestroyed()) {
@@ -693,10 +695,8 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
       })),
     }
   })
-  const startRecordingSession = async (source?: string) => {
-    if (recState.recording) return recState
+  const beginActualRecording = async (src: string) => {
     const cfg = config.get('recording')
-    const src = source || 'screen:primary'
     const res = await native.startRecording({
       outDir: getRecorderOutDir(),
       source: src,
@@ -706,10 +706,13 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
       sysAudioEnabled: cfg?.systemAudioEnabled ?? true,
     })
     if (!res.ok) {
-      return recState
+      recState = { recording: false, countdown: 0, paused: false, startedAt: 0, elapsedSec: 0, source: 'screen:primary' }
+      emitRecState()
+      return
     }
     recState = {
       recording: true,
+      countdown: 0,
       paused: false,
       startedAt: Date.now(),
       elapsedSec: 0,
@@ -723,13 +726,38 @@ function readCopiedFile(): { type: 'file'; filePath: string; text: string } | nu
       }
     }, 1000)
     emitRecState()
+  }
+
+  const startRecordingSession = async (source?: string) => {
+    if (recState.recording || recState.countdown > 0) return recState
+    const src = source || 'screen:primary'
+    if (recCountdownTimer) { clearInterval(recCountdownTimer); recCountdownTimer = null }
+    recState = {
+      recording: false,
+      countdown: 3,
+      paused: false,
+      startedAt: 0,
+      elapsedSec: 0,
+      source: src,
+    }
+    emitRecState()
+    recCountdownTimer = setInterval(() => {
+      if (recState.countdown > 1) {
+        recState = { ...recState, countdown: recState.countdown - 1 }
+        emitRecState()
+      } else {
+        if (recCountdownTimer) { clearInterval(recCountdownTimer); recCountdownTimer = null }
+        void beginActualRecording(src)
+      }
+    }, 1000)
     return recState
   }
 
   const stopRecordingSession = async () => {
+    if (recCountdownTimer) { clearInterval(recCountdownTimer); recCountdownTimer = null }
     if (recTicker) { clearInterval(recTicker); recTicker = null }
     const wasRecording = recState.recording
-    recState = { recording: false, paused: false, startedAt: 0, elapsedSec: 0, source: 'screen:primary' }
+    recState = { recording: false, countdown: 0, paused: false, startedAt: 0, elapsedSec: 0, source: 'screen:primary' }
     emitRecState()
     const res = wasRecording ? await native.stopRecording() : { ok: false }
     if (res.ok && res.videoPath) {

@@ -323,6 +323,27 @@ body,
   border-color: #fff;
 }
 
+.tl-zoom-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.tl-zoom-handle.left {
+  left: 0;
+}
+
+.tl-zoom-handle.right {
+  right: 0;
+}
+
+.tl-zoom-handle:hover {
+  background: rgba(255, 255, 255, 0.45);
+}
+
 .tl-playhead {
   position: absolute;
   top: -4px;

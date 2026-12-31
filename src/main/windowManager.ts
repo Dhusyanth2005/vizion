@@ -36,6 +36,7 @@ export class WindowManager {
   private _taskbarBackdropTimer: ReturnType<typeof setTimeout> | null = null
   private _taskbarBackdropSeq = 0
   private _taskbarVisible = false
+  private _taskbarHasBackdrop = false
   private _taskbarHeight = 64
   private _taskbarPillW = 0
   private _islandAutoHideTimer: ReturnType<typeof setTimeout> | null = null
@@ -77,6 +78,9 @@ export class WindowManager {
   }
 
   async createTaskbarWindow(): Promise<BrowserWindow> {
+    if (this.windows.taskbar && !this.windows.taskbar.isDestroyed()) {
+      return this.windows.taskbar
+    }
     const { width: screenWidth, height: screenHeight } = screen.getPrimaryDisplay().bounds
     const cfg = this.config.get('taskbar')
     const mode = cfg?.mode ?? 'floating'
@@ -224,6 +228,7 @@ export class WindowManager {
       ++this._islandBackdropSeq
       ++this._taskbarBackdropSeq
       ++this._widgetsBackdropSeq
+      this._taskbarHasBackdrop = false
       for (const key of ['island', 'taskbar', 'widgets'] as const) {
         const w = this.windows[key]
         if (w && !w.isDestroyed()) w.webContents.send('backdrop:wallpaper', null)
@@ -289,12 +294,25 @@ export class WindowManager {
   private _refreshTaskbarBackdrop(delayMs = 0): void {
     const tb = this.windows.taskbar
     if (!tb || tb.isDestroyed() || this._screenLocked) return
+    const isGlass =
+      this.config.get('appearance')?.surface === 'glass' &&
+      this.config.get('taskbar')?.mode !== 'blurred'
+    if (!isGlass) {
+      if (this._taskbarVisible) {
+        tb.setOpacity(1)
+        tb.setAlwaysOnTop(true, 'screen-saver')
+        tb.moveTop()
+        tb.webContents.send('taskbar:visibility', true)
+      }
+      return
+    }
     if (this._taskbarBackdropTimer) {
       clearTimeout(this._taskbarBackdropTimer)
       this._taskbarBackdropTimer = null
     }
     const seq = ++this._taskbarBackdropSeq
     const hadOpacity = tb.getOpacity() > 0
+    this._taskbarHasBackdrop = false
     clearLastScreenBackdrop()
     tb.webContents.send('backdrop:wallpaper', null)
 
@@ -307,19 +325,20 @@ export class WindowManager {
       }
       const captureNow = () => {
         if (seq !== this._taskbarBackdropSeq || tb.isDestroyed() || !this._taskbarVisible) return
-        void captureScreenBackdropForWindow(tb, 250).finally(() => {
+        void captureScreenBackdropForWindow(tb, 120).finally(() => {
           if (seq !== this._taskbarBackdropSeq || tb.isDestroyed() || !this._taskbarVisible) return
+          this._taskbarHasBackdrop = true
           tb.setOpacity(1)
           tb.setAlwaysOnTop(true, 'screen-saver')
           tb.moveTop()
           tb.webContents.send('taskbar:visibility', true)
         })
       }
-      if (needsDwmFlush || hadOpacity) {
+      if (needsDwmFlush) {
         this._taskbarBackdropTimer = setTimeout(() => {
           this._taskbarBackdropTimer = null
           captureNow()
-        }, 90)
+        }, 140)
       } else {
         captureNow()
       }
@@ -473,7 +492,17 @@ export class WindowManager {
           }
           if (!win.isVisible()) win.showInactive()
           setIgnore(!(overShownBar || atBottomEdge))
-          this._refreshTaskbarBackdrop(0)
+          const isGlass =
+            this.config.get('appearance')?.surface === 'glass' &&
+            this.config.get('taskbar')?.mode !== 'blurred'
+          if (!isGlass || this._taskbarHasBackdrop) {
+            win.setOpacity(1)
+            win.setAlwaysOnTop(true, 'screen-saver')
+            win.moveTop()
+            win.webContents.send('taskbar:visibility', true)
+          } else {
+            this._refreshTaskbarBackdrop(0)
+          }
         } else {
           setIgnore(!(overShownBar || atBottomEdge))
         }
@@ -490,12 +519,11 @@ export class WindowManager {
             this._taskbarHideTimeout = null
             if (!this._taskbarVisible && !win.isDestroyed()) {
               win.setOpacity(0)
-              win.webContents.send('backdrop:wallpaper', null)
             }
           }, 230)
         }
       }
-      this._taskbarAutoHideTimer = setTimeout(tick, (this._taskbarVisible || atBottomEdge || overShownBar) ? 16 : 45)
+      this._taskbarAutoHideTimer = setTimeout(tick, (this._taskbarVisible || atBottomEdge || overShownBar) ? 16 : 110)
     }
     this._taskbarAutoHideTimer = setTimeout(tick, 45)
   }
@@ -609,6 +637,7 @@ export class WindowManager {
       }
       if (prev && !effectiveOnDesktop) {
         clearLastScreenBackdrop()
+        this._taskbarHasBackdrop = false
         if (!win.isDestroyed()) win.webContents.send('backdrop:wallpaper', null)
         const tb = this.windows.taskbar
         if (tb && !tb.isDestroyed()) {
@@ -633,8 +662,11 @@ export class WindowManager {
       // Wait for Windows minimize / close / Win+D animation to finish before capturing Desktop
       if (!prev && effectiveOnDesktop) {
         clearLastScreenBackdrop()
+        this._taskbarHasBackdrop = false
         if (!this._taskbarVisible) {
           this._taskbarDesktopReadyAt = Date.now() + 260
+          const tb = this.windows.taskbar
+          if (tb && !tb.isDestroyed()) tb.webContents.send('backdrop:wallpaper', null)
         } else {
           this._refreshTaskbarBackdrop(260)
         }
@@ -675,8 +707,11 @@ export class WindowManager {
         }
       }
       const tb = this.windows.taskbar
+      this._taskbarHasBackdrop = false
       if (tb && !tb.isDestroyed() && this._taskbarVisible && Date.now() >= this._taskbarDesktopReadyAt) {
         this._refreshTaskbarBackdrop(140)
+      } else if (tb && !tb.isDestroyed() && !this._taskbarVisible) {
+        tb.webContents.send('backdrop:wallpaper', null)
       }
       if (
         this._launchpadVisible &&
@@ -892,6 +927,10 @@ export class WindowManager {
     })
     win.on('closed', () => {
       this.windows.recorder = null
+      if (this.config.get('appearance')?.surface === 'glass') {
+        clearLastScreenBackdrop()
+        this.refreshGlassBackdrops(450)
+      }
     })
     this.windows.recorder = win
     return win
@@ -1561,6 +1600,16 @@ export class WindowManager {
       if (hidSettings) {
         settings!.setOpacity(0)
       }
+      const recorder = this.windows.recorder
+      const hidRecorder = !!(
+        recorder &&
+        !recorder.isDestroyed() &&
+        recorder.isVisible() &&
+        recorder.getOpacity() > 0
+      )
+      if (hidRecorder) {
+        recorder!.setOpacity(0)
+      }
       const island = this.windows.island
       if (island && !island.isDestroyed()) {
         this._refreshIslandBackdrop(0)
@@ -1573,9 +1622,10 @@ export class WindowManager {
       if (widgets && !widgets.isDestroyed()) {
         this._refreshWidgetsBackdrop(0)
       }
-      if (hidSettings) {
+      if (hidSettings || hidRecorder) {
         setTimeout(() => {
-          if (!settings!.isDestroyed()) settings!.setOpacity(1)
+          if (hidSettings && !settings!.isDestroyed()) settings!.setOpacity(1)
+          if (hidRecorder && !recorder!.isDestroyed()) recorder!.setOpacity(1)
         }, 380)
       }
     }, delayMs)

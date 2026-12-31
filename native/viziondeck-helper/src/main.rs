@@ -639,6 +639,7 @@ fn main() {
     let mut last_sig = String::from("__INIT__");
     let mut proc_cache: HashMap<u32, (String, String)> = HashMap::new();
     let mut icon_cache: HashMap<String, String> = HashMap::new();
+    let mut aumid_cache: HashMap<isize, String> = HashMap::new();
     let mut tick: u64 = 0;
 
     while running.load(Ordering::SeqCst) {
@@ -682,11 +683,14 @@ fn main() {
         }
 
         if tick % 8 == 0 {
-            if proc_cache.len() > 180 {
+            if proc_cache.len() > 250 {
                 proc_cache.clear();
             }
-            if icon_cache.len() > 120 {
+            if icon_cache.len() > 300 {
                 icon_cache.clear();
+            }
+            if aumid_cache.len() > 250 {
+                aumid_cache.clear();
             }
 
             let mut seen = HashSet::new();
@@ -715,7 +719,14 @@ fn main() {
                     continue;
                 }
                 let exe = if exe_raw.is_empty() { pname } else { exe_raw };
-                let aumid = get_window_aumid(hwnd);
+                let hv = hwnd as isize;
+                let aumid = if let Some(cached) = aumid_cache.get(&hv) {
+                    cached.clone()
+                } else {
+                    let found = get_window_aumid(hwnd);
+                    aumid_cache.insert(hv, found.clone());
+                    found
+                };
                 let k = if !aumid.is_empty() {
                     format!("aumid:{}", aumid.to_lowercase())
                 } else {
@@ -731,7 +742,6 @@ fn main() {
                 } else {
                     B64.encode(aumid.as_bytes())
                 };
-                let hv = hwnd as isize;
                 sig_parts.push(format!("{hv}|{title_b64}|{aumid_b64}"));
 
                 let icon_b64 = if let Some(ic) = icon_cache.get(&k) {

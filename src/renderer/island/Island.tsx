@@ -42,11 +42,12 @@ export const Island: React.FC = () => {
   const [artColor,   setArtColor]   = useState('#d8b4fe')
   const [recState,   setRecState]   = useState<{
     recording: boolean
+    countdown?: number
     paused: boolean
     startedAt: number
     elapsedSec: number
     source: string
-  }>({ recording: false, paused: false, startedAt: 0, elapsedSec: 0, source: 'screen:primary' })
+  }>({ recording: false, countdown: 0, paused: false, startedAt: 0, elapsedSec: 0, source: 'screen:primary' })
   const [recSources, setRecSources] = useState<{
     screens: { id: string; name: string }[]
     windows: { id: string; hwnd: number; name: string; icon?: string }[]
@@ -256,9 +257,14 @@ export const Island: React.FC = () => {
     : (SURFACE_OPTIONS.find(s => s.id === config.appearance.surface) ?? SURFACE_OPTIONS[0])
   const isLight       = !ambientActive && config.appearance.surface === 'white'
   const isGlass       = !ambientActive && config.appearance.surface === 'glass'
+  const isForest      = !ambientActive && config.appearance.surface === 'forest'
   const isNotchMode   = config.notch.mode === 'notch'
   const currentRadius = expanded ? Math.max(14, config.appearance.cornerRadius + 6) : activeReminder ? 24 : (isNotchMode ? 14 : 999)
-  const restPillW     = (!expanded && !activeReminder && !liveNotif && !recState.recording && media && !config.notch.showRestingTitle) ? 128 : PILL_W
+  const recCountdown  = recState.countdown ?? 0
+  const isRecCompact  = !expanded && !activeReminder && (recState.recording || recCountdown > 0)
+  const restPillW     = isRecCompact
+    ? 116
+    : (!expanded && !activeReminder && !liveNotif && media && !config.notch.showRestingTitle) ? 128 : PILL_W
   const notchEar      = isNotchMode ? 14 : 0
   const targetW       = (expanded ? EXP_W : activeReminder ? 480 : restPillW) + notchEar * 2
   const targetH       = expanded ? (tab === 'dashboard' && showReminderForm ? EXP_H + 50 : EXP_H) : activeReminder ? 74 : PILL_H
@@ -933,7 +939,7 @@ export const Island: React.FC = () => {
     <div className={`island-root${islandVisible ? '' : ' is-hidden'}`}>
       <motion.div
         ref={liquidGlass.ref}
-        className={`${expanded ? 'island-panel' : 'island-pill'}${isLight ? ' theme-light' : ''}${isGlass ? ' theme-glass' : ''}${isNotchMode ? ' notch-mode' : ''}`}
+        className={`${expanded ? 'island-panel' : 'island-pill'}${isLight ? ' theme-light' : ''}${isGlass ? ' theme-glass' : ''}${isForest ? ' theme-forest' : ''}${isNotchMode ? ' notch-mode' : ''}`}
         onMouseEnter={handleMouseEnter}
         onMouseMove={() => {
           if (!expandedRef.current) handleMouseEnter()
@@ -1130,10 +1136,14 @@ export const Island: React.FC = () => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1, transition: { delay: 0.06, duration: 0.14 } }}
           >
-              {recState.recording ? (
+              {recCountdown > 0 ? (
+                <div className="pill-rec" onClick={() => { setTab('recorder'); doExpand() }}>
+                  <span className="pill-rec-dot paused" />
+                  <span className="pill-rec-time">In {recCountdown}s</span>
+                </div>
+              ) : recState.recording ? (
                 <div className="pill-rec" onClick={() => { setTab('recorder'); doExpand() }}>
                   <span className={`pill-rec-dot${recState.paused ? ' paused' : ''}`} />
-                  <span className="pill-rec-label">{recState.paused ? 'PAUSED' : 'REC'}</span>
                   <span className="pill-rec-time">{fmtRecTime(recState.elapsedSec)}</span>
                 </div>
               ) : liveNotif ? (
@@ -1947,8 +1957,10 @@ export const Island: React.FC = () => {
 
                         <div className="rec-right">
                           <div className="rec-timer-row">
-                            <span className={`rec-live-dot${recState.recording ? (recState.paused ? ' paused' : ' active') : ''}`} />
-                            <span className="rec-timer">{fmtRecTime(recState.elapsedSec)}</span>
+                            <span className={`rec-live-dot${recCountdown > 0 ? ' paused' : recState.recording ? (recState.paused ? ' paused' : ' active') : ''}`} />
+                            <span className="rec-timer">
+                              {recCountdown > 0 ? `Starting ${recCountdown}` : fmtRecTime(recState.elapsedSec)}
+                            </span>
                             <span className="rec-meta">{recCfg.quality.toUpperCase()} · {recCfg.fps} FPS</span>
                           </div>
 
@@ -1972,7 +1984,16 @@ export const Island: React.FC = () => {
                           </div>
 
                           <div className="rec-actions">
-                            {!recState.recording ? (
+                            {recCountdown > 0 ? (
+                              <button
+                                type="button"
+                                className="rec-ctrl-btn"
+                                onClick={() => api?.stopRecording?.()}
+                              >
+                                <X size={12} />
+                                <span>Cancel ({recCountdown})</span>
+                              </button>
+                            ) : !recState.recording ? (
                               <button
                                 type="button"
                                 className="rec-start-btn"

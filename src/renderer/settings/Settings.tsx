@@ -1514,7 +1514,7 @@ export const Settings: React.FC = () => {
                   background: `linear-gradient(135deg, ${config.appearance.accentColor}1c, rgba(255,255,255,0.025))`,
                   border: '1px solid rgba(255,255,255,0.10)',
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
                     <div style={{
                       width: 30,
                       height: 30,
@@ -1528,7 +1528,7 @@ export const Settings: React.FC = () => {
                       <LayoutGrid size={15} />
                     </div>
                     <div>
-                      <div style={{ fontSize: 14, fontWeight: 650, color: '#fff' }}>
+                      <div style={{ fontSize: 14, fontWeight: 650, color: '#fff', marginBottom: 4 }}>
                         Everything in VizionDeck
                       </div>
                       <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.62)' }}>
@@ -2935,7 +2935,7 @@ export const Settings: React.FC = () => {
                     background: 'linear-gradient(135deg, rgba(255,69,58,0.12), rgba(255,255,255,0.03))',
                     border: '1px solid rgba(255,255,255,0.10)',
                   }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                       <div style={{
                         width: 28,
                         height: 28,
@@ -2949,7 +2949,7 @@ export const Settings: React.FC = () => {
                         <Scissors size={15} />
                       </div>
                       <div>
-                        <div style={{ fontSize: 14, fontWeight: 650, color: '#fff' }}>
+                        <div style={{ fontSize: 14, fontWeight: 650, color: '#fff', marginBottom: 4 }}>
                           VizionDeck Studio Recorder
                         </div>
                         <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.62)' }}>

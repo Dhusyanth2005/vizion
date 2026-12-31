@@ -22,12 +22,22 @@ use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITH
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ZoomWaypoint {
+    pub t_ms: f64,
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ZoomBlock {
     pub start_ms: f64,
     pub end_ms: f64,
     pub target_x: f64,
     pub target_y: f64,
     pub scale: f64,
+    #[serde(default)]
+    pub waypoints: Vec<ZoomWaypoint>,
 }
 
 #[derive(Deserialize)]
@@ -42,6 +52,8 @@ pub struct ExportProject {
     pub trim_start_ms: f64,
     pub trim_end_ms: f64,
     pub show_cursor: bool,
+    #[serde(default)]
+    pub follow_cursor: bool,
     pub cursor_smooth: f64,
     pub zooms: Vec<ZoomBlock>,
 }
@@ -108,6 +120,55 @@ fn bg_stops(bg_id: &str) -> ([u8; 3], [u8; 3]) {
         "obsidian" => ([0x11, 0x11, 0x16], [0x11, 0x11, 0x16]),
         _ => ([0x00, 0x00, 0x00], [0x00, 0x00, 0x00]),
     }
+}
+
+fn sample_smoothed_cursor(samples: &[CursorSample], t_ms: f64, smooth: f64) -> (f64, f64) {
+    if samples.is_empty() {
+        return (0.5, 0.5);
+    }
+    let idx_hi = samples.partition_point(|c| c.t_ms <= t_ms);
+    let idx_lo = idx_hi.saturating_sub(1);
+    let a = &samples[idx_lo];
+    let b = &samples[idx_hi.min(samples.len() - 1)];
+    let dt_seg = b.t_ms - a.t_ms;
+    let frac = if dt_seg > 0.0 {
+        ((t_ms - a.t_ms) / dt_seg).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let raw_x = a.norm_x + (b.norm_x - a.norm_x) * frac;
+    let raw_y = a.norm_y + (b.norm_y - a.norm_y) * frac;
+
+    if smooth <= 0.01 {
+        return (raw_x, raw_y);
+    }
+
+    let sigma = smooth * 180.0;
+    let half_win = sigma * 2.2;
+    let min_t = t_ms - half_win;
+    let max_t = t_ms + half_win;
+    let start = samples.partition_point(|c| c.t_ms < min_t);
+
+    let mut w_sum = 1.0;
+    let mut x_sum = raw_x;
+    let mut y_sum = raw_y;
+    let inv_two_sig_sq = 1.0 / (2.0 * sigma * sigma);
+
+    for s in &samples[start..] {
+        if s.t_ms > max_t {
+            break;
+        }
+        let dt = s.t_ms - t_ms;
+        let w = (-(dt * dt) * inv_two_sig_sq).exp();
+        w_sum += w;
+        x_sum += s.norm_x * w;
+        y_sum += s.norm_y * w;
+    }
+
+    (
+        (x_sum / w_sum).clamp(0.0, 1.0),
+        (y_sum / w_sum).clamp(0.0, 1.0),
+    )
 }
 
 fn ease_in_out_cubic(t: f64) -> f64 {
@@ -466,9 +527,6 @@ unsafe fn run_export(
         .max(1.0);
     let speed = req.project.speed.clamp(0.5, 4.0);
 
-    let mut smooth_cx = 0.5;
-    let mut smooth_cy = 0.5;
-    let mut smooth_init = false;
     let mut last_pct: i32 = -1;
 
     let min_x = dx.floor().max(0.0) as u32;
@@ -565,11 +623,24 @@ unsafe fn run_export(
 
         comp_buf.copy_from_slice(&bg_tpl);
 
+        // Update smoothed cursor position at t_ms (used for Follow Cursor & cursor overlay)
+        let mut has_cursor = false;
+        let mut cur_cx = 0.5;
+        let mut cur_cy = 0.5;
+        if let Some(ev) = events {
+            if !ev.cursor.is_empty() {
+                let (sx, sy) = sample_smoothed_cursor(&ev.cursor, t_ms, req.project.cursor_smooth);
+                cur_cx = sx;
+                cur_cy = sy;
+                has_cursor = true;
+            }
+        }
+
         // Compute active zoom
         let mut zoom_scale = 1.0;
         let mut focus_x = 0.5;
         let mut focus_y = 0.5;
-        let ramp_ms = 300.0;
+        let ramp_ms = 520.0;
         for z in &req.project.zooms {
             if t_ms >= z.start_ms && t_ms <= z.end_ms {
                 let in_t = ((t_ms - z.start_ms) / ramp_ms).min(1.0);
@@ -578,8 +649,23 @@ unsafe fn run_export(
                 let s = 1.0 + (z.scale - 1.0) * w;
                 if s > zoom_scale {
                     zoom_scale = s;
-                    focus_x = z.target_x;
-                    focus_y = z.target_y;
+                    if req.project.follow_cursor && has_cursor {
+                        focus_x = cur_cx;
+                        focus_y = cur_cy;
+                    } else if !z.waypoints.is_empty() {
+                        let mut fx = z.waypoints[0].x;
+                        let mut fy = z.waypoints[0].y;
+                        for w in z.waypoints.iter().skip(1) {
+                            let p = ease_in_out_cubic((t_ms - w.t_ms) / 480.0);
+                            fx = fx + (w.x - fx) * p;
+                            fy = fy + (w.y - fy) * p;
+                        }
+                        focus_x = fx;
+                        focus_y = fy;
+                    } else {
+                        focus_x = z.target_x;
+                        focus_y = z.target_y;
+                    }
                 }
             }
         }
@@ -621,31 +707,18 @@ unsafe fn run_export(
         let _ = src_mf_buf.Unlock();
 
         // Draw smoothed cursor & click ripple
-        if req.project.show_cursor {
+        if req.project.show_cursor && has_cursor {
             if let Some(ev) = events {
-                if !ev.cursor.is_empty() {
-                    let idx = ev.cursor.partition_point(|c| c.t_ms <= t_ms).saturating_sub(1);
-                    let cur = &ev.cursor[idx];
-                    let alpha = (1.0 - req.project.cursor_smooth * 0.85).max(0.08);
-                    if !smooth_init {
-                        smooth_cx = cur.norm_x;
-                        smooth_cy = cur.norm_y;
-                        smooth_init = true;
-                    } else {
-                        smooth_cx += (cur.norm_x - smooth_cx) * alpha;
-                        smooth_cy += (cur.norm_y - smooth_cy) * alpha;
+                let vx = (cur_cx - (cam_x - half)) * zoom_scale;
+                let vy = (cur_cy - (cam_y - half)) * zoom_scale;
+                if vx >= 0.0 && vx <= 1.0 && vy >= 0.0 && vy <= 1.0 {
+                    let cx_px = dx + dw * vx;
+                    let cy_px = dy + dh * vy;
+                    if let Some(cl) = ev.clicks.iter().find(|c| c.pressed && t_ms >= c.t_ms && t_ms - c.t_ms <= 280.0) {
+                        let p = (t_ms - cl.t_ms) / 280.0;
+                        draw_ring(&mut comp_buf, cw, ch, cx_px, cy_px, 8.0 + p * 22.0, 1.0 - p);
                     }
-                    let vx = (smooth_cx - (cam_x - half)) * zoom_scale;
-                    let vy = (smooth_cy - (cam_y - half)) * zoom_scale;
-                    if vx >= 0.0 && vx <= 1.0 && vy >= 0.0 && vy <= 1.0 {
-                        let cx_px = dx + dw * vx;
-                        let cy_px = dy + dh * vy;
-                        if let Some(cl) = ev.clicks.iter().find(|c| c.pressed && t_ms >= c.t_ms && t_ms - c.t_ms <= 280.0) {
-                            let p = (t_ms - cl.t_ms) / 280.0;
-                            draw_ring(&mut comp_buf, cw, ch, cx_px, cy_px, 8.0 + p * 22.0, 1.0 - p);
-                        }
-                        draw_cursor_arrow(&mut comp_buf, cw, ch, cx_px as i32, cy_px as i32);
-                    }
+                    draw_cursor_arrow(&mut comp_buf, cw, ch, cx_px as i32, cy_px as i32);
                 }
             }
         }

@@ -45,6 +45,12 @@ interface RecordingEvents {
   clicks: ClickEvent[]
 }
 
+interface ZoomWaypoint {
+  tMs: number
+  x: number
+  y: number
+}
+
 interface ZoomBlock {
   id: string
   startMs: number
@@ -52,6 +58,7 @@ interface ZoomBlock {
   targetX: number
   targetY: number
   scale: number
+  waypoints?: ZoomWaypoint[]
 }
 
 type AspectPreset = '16:9' | '1:1' | '9:16'
@@ -67,6 +74,7 @@ interface ProjectState {
   trimStartMs: number
   trimEndMs: number
   showCursor: boolean
+  followCursor: boolean
   cursorSmooth: number
   zooms: ZoomBlock[]
 }
@@ -90,6 +98,7 @@ function generateAutoZooms(events: RecordingEvents | null, durationMs: number, s
   const pressed = events.clicks.filter((c) => c.pressed && c.button !== 'middle')
   if (!pressed.length) return []
 
+  const cursorSamples = events.cursor ?? []
   const blocks: ZoomBlock[] = []
   let group: ClickEvent[] = [pressed[0]]
 
@@ -97,7 +106,28 @@ function generateAutoZooms(events: RecordingEvents | null, durationMs: number, s
     const first = g[0]
     const last = g[g.length - 1]
     const startMs = Math.max(0, first.tMs - 260)
-    const endMs = Math.min(durationMs, Math.max(startMs + 850, last.tMs + 750))
+
+    // Hold zoom after last click unless cursor moves far away (> 0.40)
+    let endMs = Math.min(durationMs, Math.max(startMs + 850, last.tMs + 950))
+    if (cursorSamples.length) {
+      let lo = 0
+      let hi = cursorSamples.length - 1
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1
+        if (cursorSamples[mid].tMs < last.tMs) lo = mid + 1
+        else hi = mid
+      }
+      for (let k = lo; k < cursorSamples.length; k++) {
+        const s = cursorSamples[k]
+        if (s.tMs > endMs) break
+        const d = Math.hypot(s.normX - last.normX, s.normY - last.normY)
+        if (s.tMs - last.tMs >= 250 && d > 0.4) {
+          endMs = Math.min(endMs, Math.max(startMs + 600, s.tMs + 180))
+          break
+        }
+      }
+    }
+
     const avgX = g.reduce((s, c) => s + c.normX, 0) / g.length
     const avgY = g.reduce((s, c) => s + c.normY, 0) / g.length
     blocks.push({
@@ -107,12 +137,21 @@ function generateAutoZooms(events: RecordingEvents | null, durationMs: number, s
       targetX: Math.max(0, Math.min(1, avgX)),
       targetY: Math.max(0, Math.min(1, avgY)),
       scale,
+      waypoints: g.map((c) => ({
+        tMs: c.tMs,
+        x: Math.max(0, Math.min(1, c.normX)),
+        y: Math.max(0, Math.min(1, c.normY)),
+      })),
     })
   }
 
   for (let i = 1; i < pressed.length; i++) {
     const c = pressed[i]
-    if (c.tMs - group[group.length - 1].tMs <= 900) {
+    const prev = group[group.length - 1]
+    const dt = c.tMs - prev.tMs
+    const dist = Math.hypot(c.normX - prev.normX, c.normY - prev.normY)
+    // Stay zoomed in and pan smoothly if next click is close in space or rapid in time
+    if ((dt <= 2400 && dist <= 0.42) || dt <= 900) {
       group.push(c)
     } else {
       flush(group)
@@ -121,6 +160,76 @@ function generateAutoZooms(events: RecordingEvents | null, durationMs: number, s
   }
   flush(group)
   return blocks
+}
+
+function evalZoomTarget(z: ZoomBlock, tMs: number): { x: number; y: number } {
+  const wps = z.waypoints
+  if (!wps || wps.length === 0) return { x: z.targetX, y: z.targetY }
+  let x = wps[0].x
+  let y = wps[0].y
+  for (let i = 1; i < wps.length; i++) {
+    const p = easeInOutCubic((tMs - wps[i].tMs) / 480)
+    x = x + (wps[i].x - x) * p
+    y = y + (wps[i].y - y) * p
+  }
+  return { x, y }
+}
+
+function sampleSmoothedCursor(samples: CursorSample[], tMs: number, smooth: number): { x: number; y: number } {
+  if (!samples.length) return { x: 0.5, y: 0.5 }
+  // Binary search for index at or before tMs
+  let lo = 0
+  let hi = samples.length - 1
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1
+    if (samples[mid].tMs <= tMs) lo = mid
+    else hi = mid - 1
+  }
+
+  // Base linearly interpolated cursor at tMs
+  const a = samples[lo]
+  const b = samples[Math.min(samples.length - 1, lo + 1)]
+  const dtSeg = b.tMs - a.tMs
+  const frac = dtSeg > 0 ? Math.max(0, Math.min(1, (tMs - a.tMs) / dtSeg)) : 0
+  const rawX = a.normX + (b.normX - a.normX) * frac
+  const rawY = a.normY + (b.normY - a.normY) * frac
+
+  if (smooth <= 0.01) return { x: rawX, y: rawY }
+
+  // Gaussian time-window filter: 0% = raw 1:1, 100% = fluid 180ms sigma (~380ms half-window)
+  const sigma = smooth * 180
+  const halfWin = sigma * 2.2
+  const minT = tMs - halfWin
+  const maxT = tMs + halfWin
+
+  // Find first sample >= minT
+  let sLo = 0
+  let sHi = samples.length - 1
+  while (sLo < sHi) {
+    const mid = (sLo + sHi) >> 1
+    if (samples[mid].tMs < minT) sLo = mid + 1
+    else sHi = mid
+  }
+
+  let wSum = 1.0
+  let xSum = rawX
+  let ySum = rawY
+  const invTwoSigSq = 1 / (2 * sigma * sigma)
+
+  for (let i = sLo; i < samples.length; i++) {
+    const s = samples[i]
+    if (s.tMs > maxT) break
+    const dt = s.tMs - tMs
+    const w = Math.exp(-(dt * dt) * invTwoSigSq)
+    wSum += w
+    xSum += s.normX * w
+    ySum += s.normY * w
+  }
+
+  return {
+    x: Math.max(0, Math.min(1, xSum / wSum)),
+    y: Math.max(0, Math.min(1, ySum / wSum)),
+  }
 }
 
 function fmtMs(ms: number): string {
@@ -159,6 +268,7 @@ export const RecorderEditor: React.FC = () => {
     trimStartMs: 0,
     trimEndMs: 0,
     showCursor: true,
+    followCursor: false,
     cursorSmooth: 0.65,
     zooms: [],
   })
@@ -184,6 +294,11 @@ export const RecorderEditor: React.FC = () => {
     }
     setCurrentMs(0)
     setPlaying(false)
+    setSelectedZoomId(null)
+    setExporting(false)
+    setExportPct(0)
+    setExportedPath('')
+    setStatusMsg('')
   }, [])
 
   useEffect(() => {
@@ -277,11 +392,23 @@ export const RecorderEditor: React.FC = () => {
           const dx = (cw - dw) / 2
           const dy = (ch - dh) / 2
 
-          // 3. Compute active zoom factor & center
+          // 3. Compute smoothed cursor position at tMs (used for Follow Cursor & cursor drawing)
+          let hasCursorPos = false
+          let cursorNormX = 0.5
+          let cursorNormY = 0.5
+          if (events?.cursor?.length) {
+            const pt = sampleSmoothedCursor(events.cursor, tMs, proj.cursorSmooth)
+            cursorNormX = pt.x
+            cursorNormY = pt.y
+            smoothCursorRef.current = { x: pt.x, y: pt.y, init: true }
+            hasCursorPos = true
+          }
+
+          // 4. Compute active zoom factor & center
           let zoomScale = 1
           let focusX = 0.5
           let focusY = 0.5
-          const rampMs = 300
+          const rampMs = 520
           for (const z of proj.zooms) {
             if (tMs >= z.startMs && tMs <= z.endMs) {
               const inT = Math.min(1, (tMs - z.startMs) / rampMs)
@@ -290,13 +417,19 @@ export const RecorderEditor: React.FC = () => {
               const s = 1 + (z.scale - 1) * weight
               if (s > zoomScale) {
                 zoomScale = s
-                focusX = z.targetX
-                focusY = z.targetY
+                if (proj.followCursor && hasCursorPos) {
+                  focusX = cursorNormX
+                  focusY = cursorNormY
+                } else {
+                  const tgt = evalZoomTarget(z, tMs)
+                  focusX = tgt.x
+                  focusY = tgt.y
+                }
               }
             }
           }
 
-          // 4. Draw rounded shadow + clipped video
+          // 5. Draw rounded shadow + clipped video
           ctx.save()
           if (proj.shadow > 0) {
             ctx.shadowColor = 'rgba(0, 0, 0, 0.55)'
@@ -325,26 +458,10 @@ export const RecorderEditor: React.FC = () => {
           const srcH = vh / zoomScale
           ctx.drawImage(video, srcX, srcY, srcW, srcH, dx, dy, dw, dh)
 
-          // 5. Draw smoothed cursor & click ripple
-          if (proj.showCursor && events?.cursor?.length) {
-            const samples = events.cursor
-            let lo = 0
-            let hi = samples.length - 1
-            while (lo < hi) {
-              const mid = (lo + hi + 1) >> 1
-              if (samples[mid].tMs <= tMs) lo = mid
-              else hi = mid - 1
-            }
-            const cur = samples[lo]
-            const alpha = Math.max(0.08, 1 - proj.cursorSmooth * 0.85)
-            if (!smoothCursorRef.current.init) {
-              smoothCursorRef.current = { x: cur.normX, y: cur.normY, init: true }
-            } else {
-              smoothCursorRef.current.x += (cur.normX - smoothCursorRef.current.x) * alpha
-              smoothCursorRef.current.y += (cur.normY - smoothCursorRef.current.y) * alpha
-            }
-            const vx = (smoothCursorRef.current.x - (camX - half)) * zoomScale
-            const vy = (smoothCursorRef.current.y - (camY - half)) * zoomScale
+          // 6. Draw smoothed cursor & click ripple
+          if (proj.showCursor && hasCursorPos && events) {
+            const vx = (cursorNormX - (camX - half)) * zoomScale
+            const vy = (cursorNormY - (camY - half)) * zoomScale
             const cx = dx + dw * vx
             const cy = dy + dh * vy
 
@@ -457,6 +574,50 @@ export const RecorderEditor: React.FC = () => {
     } finally {
       setExporting(false)
     }
+  }
+
+  const startZoomDrag = (
+    e: React.MouseEvent,
+    z: ZoomBlock,
+    mode: 'left' | 'right' | 'move'
+  ) => {
+    e.stopPropagation()
+    setSelectedZoomId(z.id)
+    const trackEl = tracksRef.current
+    if (!trackEl || dur <= 0) return
+    const rect = trackEl.getBoundingClientRect()
+    const startClientX = e.clientX
+    const origStart = z.startMs
+    const origEnd = z.endMs
+    const minDur = 400
+
+    const onMove = (ev: MouseEvent) => {
+      const dxPx = ev.clientX - startClientX
+      const dMs = (dxPx / Math.max(1, rect.width)) * dur
+      setProj((prev) => ({
+        ...prev,
+        zooms: prev.zooms.map((item) => {
+          if (item.id !== z.id) return item
+          if (mode === 'left') {
+            const nextStart = Math.max(0, Math.min(origEnd - minDur, origStart + dMs))
+            return { ...item, startMs: nextStart }
+          }
+          if (mode === 'right') {
+            const nextEnd = Math.min(dur, Math.max(origStart + minDur, origEnd + dMs))
+            return { ...item, endMs: nextEnd }
+          }
+          const span = origEnd - origStart
+          const nextStart = Math.max(0, Math.min(dur - span, origStart + dMs))
+          return { ...item, startMs: nextStart, endMs: nextStart + span }
+        }),
+      }))
+    }
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
   }
 
   const fileName = videoPath ? videoPath.split(/[\\/]/).pop() : 'No recording loaded'
@@ -578,14 +739,22 @@ export const RecorderEditor: React.FC = () => {
           </div>
 
           <div className="side-group">
-            <div className="side-label">Cursor</div>
+            <div className="side-label">Cursor & Zoom</div>
             <div className="chip-row">
               <button
                 type="button"
                 className={`chip-btn${proj.showCursor ? ' active' : ''}`}
                 onClick={() => patchProj({ showCursor: !proj.showCursor })}
               >
-                {proj.showCursor ? 'Cursor Visible' : 'Cursor Hidden'}
+                {proj.showCursor ? 'Cursor On' : 'Cursor Off'}
+              </button>
+              <button
+                type="button"
+                className={`chip-btn${proj.followCursor ? ' active' : ''}`}
+                onClick={() => patchProj({ followCursor: !proj.followCursor })}
+                title="Continuously pan zoomed camera to follow cursor"
+              >
+                {proj.followCursor ? 'Follow: On' : 'Follow: Off'}
               </button>
             </div>
             <div className="slider-row">
@@ -601,39 +770,70 @@ export const RecorderEditor: React.FC = () => {
             </div>
           </div>
 
-          {selectedZoom && (
-            <div className="side-group">
-              <div className="side-label">Selected Zoom</div>
-              <div className="slider-row">
-                <div className="slider-head"><span>Scale</span><span>{selectedZoom.scale.toFixed(1)}x</span></div>
-                <input
-                  type="range"
-                  min={1.2}
-                  max={2.6}
-                  step={0.1}
-                  value={selectedZoom.scale}
-                  onChange={(e) => {
-                    const scale = Number(e.target.value)
-                    patchProj({
-                      zooms: proj.zooms.map((z) => (z.id === selectedZoom.id ? { ...z, scale } : z)),
-                    })
+          {selectedZoom && (() => {
+            const zDurSec = Math.max(0.4, (selectedZoom.endMs - selectedZoom.startMs) / 1000)
+            const maxDurSec = Math.max(0.5, (dur - selectedZoom.startMs) / 1000)
+            const setZoomDur = (nextSec: number) => {
+              const clampedMs = Math.max(400, Math.min(dur - selectedZoom.startMs, nextSec * 1000))
+              patchProj({
+                zooms: proj.zooms.map((z) =>
+                  z.id === selectedZoom.id ? { ...z, endMs: selectedZoom.startMs + clampedMs } : z
+                ),
+              })
+            }
+            return (
+              <div className="side-group">
+                <div className="side-label">Selected Zoom</div>
+                <div className="slider-row">
+                  <div className="slider-head"><span>Scale</span><span>{selectedZoom.scale.toFixed(1)}x</span></div>
+                  <input
+                    type="range"
+                    min={1.2}
+                    max={2.6}
+                    step={0.1}
+                    value={selectedZoom.scale}
+                    onChange={(e) => {
+                      const scale = Number(e.target.value)
+                      patchProj({
+                        zooms: proj.zooms.map((z) => (z.id === selectedZoom.id ? { ...z, scale } : z)),
+                      })
+                    }}
+                  />
+                </div>
+                <div className="slider-row">
+                  <div className="slider-head"><span>Duration</span><span>{zDurSec.toFixed(1)}s</span></div>
+                  <input
+                    type="range"
+                    min={0.4}
+                    max={maxDurSec}
+                    step={0.1}
+                    value={Math.min(maxDurSec, zDurSec)}
+                    onChange={(e) => setZoomDur(Number(e.target.value))}
+                  />
+                </div>
+                <div className="chip-row">
+                  <button type="button" className="chip-btn" onClick={() => setZoomDur(zDurSec - 0.5)}>
+                    -0.5s
+                  </button>
+                  <button type="button" className="chip-btn" onClick={() => setZoomDur(zDurSec + 0.5)}>
+                    +0.5s
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="studio-btn"
+                  style={{ color: '#ff6b6b', justifyContent: 'center' }}
+                  onClick={() => {
+                    patchProj({ zooms: proj.zooms.filter((z) => z.id !== selectedZoom.id) })
+                    setSelectedZoomId(null)
                   }}
-                />
+                >
+                  <Trash2 size={13} />
+                  <span>Delete Zoom</span>
+                </button>
               </div>
-              <button
-                type="button"
-                className="studio-btn"
-                style={{ color: '#ff6b6b', justifyContent: 'center' }}
-                onClick={() => {
-                  patchProj({ zooms: proj.zooms.filter((z) => z.id !== selectedZoom.id) })
-                  setSelectedZoomId(null)
-                }}
-              >
-                <Trash2 size={13} />
-                <span>Delete Zoom</span>
-              </button>
-            </div>
-          )}
+            )
+          })()}
 
           {(exporting || exportedPath) && (
             <div className="side-group" style={{ marginTop: 'auto', padding: 10, borderRadius: 10, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
@@ -727,13 +927,24 @@ export const RecorderEditor: React.FC = () => {
                   key={z.id}
                   className={`tl-zoom-block${selectedZoomId === z.id ? ' selected' : ''}`}
                   style={{ left: `${left}%`, width: `${width}%` }}
+                  onMouseDown={(e) => startZoomDrag(e, z, 'move')}
                   onClick={(e) => {
                     e.stopPropagation()
                     setSelectedZoomId(z.id)
                     seekTo(z.startMs)
                   }}
                 >
-                  {z.scale.toFixed(1)}x
+                  <div
+                    className="tl-zoom-handle left"
+                    title="Drag to adjust zoom start"
+                    onMouseDown={(e) => startZoomDrag(e, z, 'left')}
+                  />
+                  <span>{z.scale.toFixed(1)}x · {((z.endMs - z.startMs) / 1000).toFixed(1)}s</span>
+                  <div
+                    className="tl-zoom-handle right"
+                    title="Drag to increase or decrease zoom duration"
+                    onMouseDown={(e) => startZoomDrag(e, z, 'right')}
+                  />
                 </div>
               )
             })}

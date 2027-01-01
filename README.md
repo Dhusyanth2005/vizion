@@ -1,142 +1,157 @@
-# 🌊 VizionDeck
+<div align="center">
+  <img src="resources/icons/icon.png" alt="VizionDeck Icon" width="96" height="96" />
+  <h1>VizionDeck</h1>
+  <p><strong>iOS &amp; macOS-inspired Liquid Glass desktop experience for Windows 11</strong></p>
 
-> **iOS/macOS-inspired Liquid Glass desktop experience for Windows 11**
+  <p>
+    <a href="https://github.com/Dhusyanth2005/vizion/releases/latest">
+      <img src="https://img.shields.io/github/v/release/Dhusyanth2005/vizion?style=flat-square&color=ff453a&label=Download" alt="Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-Windows%2011-0078D4?style=flat-square&logo=windows11&logoColor=white" alt="Windows 11" />
+    <img src="https://img.shields.io/badge/Backend-Rust%20%2B%20Win32%2FWinRT-DEA584?style=flat-square&logo=rust&logoColor=white" alt="Rust Backend" />
+    <img src="https://img.shields.io/badge/License-MIT-22c55e?style=flat-square" alt="MIT License" />
+  </p>
 
-Transform your Windows 11 desktop with a custom floating taskbar, Dynamic Island, and quick controls — all with a stunning Liquid Glass aesthetic.
+  <p>
+    <a href="https://github.com/Dhusyanth2005/vizion/releases/latest">Download Installer</a> •
+    <a href="#features">Features</a> •
+    <a href="#architecture">Architecture</a> •
+    <a href="#development">Development</a>
+  </p>
+</div>
 
 ---
 
-## ✨ Features
+## Overview
 
-| Feature | Description |
-|---|---|
-| 🧊 **Liquid Glass Taskbar** | Floating, translucent taskbar with running app icons and smooth animations |
-| 🏝️ **Dynamic Island** | macOS-style pill showing music, notifications, and volume OSD |
-| 🎛️ **Quick Controls** | Volume, brightness, Wi-Fi, Bluetooth, battery at a glance |
-| ⚙️ **Settings** | Fully customizable appearance, behavior, and animations |
+**VizionDeck** transforms your Windows 11 desktop with a refractive **Liquid Glass** Dynamic Notch, a macOS-style Taskbar, an App Launchpad, interactive Desktop Widgets, a low-overhead Live Wallpaper engine, and a built-in **Studio Screen Recorder & MP4 Editor** — powered by a lightweight **Rust** native helper (`viziondeck-helper.exe`).
 
 ---
 
-## 🏗️ Architecture
+## Features
 
+| Feature | Highlights |
+| --- | --- |
+| **Dynamic Notch & Island** | Switch between floating **Island** and top-attached **Notch** modes. Shows a compact **Sun/Moon resting clock** (`12h`/`24h`) when idle, live **SMTC music controls & synced lyrics**, **Quick Links**, **Notifications**, **File Shelf**, **Clipboard History**, **Pomodoro Focus**, **Screen Time**, **System Controls**, and **Calls & Audio**. |
+| **macOS-Style Taskbar** | Choose **Floating**, **Docked**, or **Blurred** modes with smooth dock magnification, auto-hide, pinned apps, system tray status, and automatic Windows taskbar hide/restore. |
+| **App Launchpad** | Instant categorized app launcher supporting **Classic** fullscreen and compact macOS **Applications** card layouts. |
+| **Desktop Widgets** | Draggable, resizable desktop-only widgets: **Weather** (Default, Ring, SVG Art), **Calendar** (Week, Ring, Arc, expandable Month), **To-Do**, **Date & Time** (transparent Anurati clock), **Focus Timer**, **Task Manager** (CPU/RAM & per-app memory), and **Screen Timer**. |
+| **Static & Live Wallpapers** | Apply static images directly via Win32 (`0%` RAM/GPU) or play **MP4 / WebM / MOV / MKV / GIF** live wallpapers embedded behind desktop icons via Windows Media Foundation — with automatic pause on fullscreen, maximized windows, and battery. |
+| **Studio Screen Recorder & Editor** | Built into the Notch (**Scissors** tab, `Ctrl+Shift+F9`) with `0 MB` idle RAM, 3-second start countdown, DXGI/GDI screen & window capture, WASAPI dual audio (Mic + System), and an on-demand **VizionDeck Studio** editor with auto-zoom click keyframes, smooth cursor paths, background/corner/shadow styling, timeline trimming, and hardware-accelerated **MP4 export**. |
+| **Liquid Glass & Themes** | Choose **Liquid Glass**, **Forest**, **Black**, **White**, **Lavender**, or **Acrylic** surfaces, dynamic accent colors (auto-synced to album art or custom), corner radius control, and Google Fonts (**Inter**, **Segoe UI**, **Google Sans**, **Raleway**, **Playfair Display**, **Ubuntu**). |
+| **Searchable Settings & Auto-Updates** | Instant settings search, startup toggle, and one-click in-app updates via GitHub Releases. |
+
+---
+
+## Installation (Windows 11)
+
+1. Download the latest **`VizionDeck-Setup-x.y.z.exe`** from [**GitHub Releases**](https://github.com/Dhusyanth2005/vizion/releases/latest).
+2. Run the installer and launch **VizionDeck**.
+3. Open **Settings** from the Notch gear icon or system tray to customize your surface, widgets, wallpaper, and recorder.
+
+> **Safe Exit:** Quitting VizionDeck from the tray or **General → Turn Off** automatically restores the native Windows taskbar and notification settings.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph UI["Renderer Windows (React 18 · TypeScript · Framer Motion)"]
+    direction LR
+    R1["Notch / Island"]
+    R2["Taskbar"]
+    R3["Launchpad"]
+    R4["Widgets"]
+    R5["Studio Editor"]
+    R6["Settings"]
+  end
+
+  subgraph MAIN["Electron Main Process (Node.js)"]
+    direction LR
+    M1["WindowManager & Glass Backdrop"]
+    M2["IPC Handlers & Config"]
+    M3["Auto-Updater"]
+  end
+
+  subgraph RUST["Rust Native Helper (viziondeck-helper.exe)"]
+    direction LR
+    H1["main.rs<br/>Tray Guard · Apps"]
+    H2["winrt.rs<br/>SMTC · Toasts"]
+    H3["controls.rs<br/>Battery · Wi-Fi · Audio"]
+    H4["wallpaper.rs · mf_player.rs<br/>Desktop Embed · Video"]
+    H5["recorder.rs · exporter.rs<br/>Capture · MP4 Export"]
+  end
+
+  OS["Windows 11 Native APIs (Win32 · DWM · WinRT · DXGI · WASAPI · Media Foundation)"]
+
+  UI <-->|"Electron IPC"| MAIN
+  MAIN <-->|"JSON-RPC over stdin/stdout"| RUST
+  RUST <-->|"Native System Calls"| OS
 ```
-React (UI) ←→ Electron IPC ←→ Node.js (Main) ←→ C++ Native Addon ←→ Win32 / WinRT APIs
-```
 
-- **Frontend**: React 18 + TypeScript + Framer Motion
-- **Desktop**: Electron 31 + electron-vite
-- **Native**: C++ node-addon-api → Win32 API, WASAPI, SMTC, WlanApi, BluetoothApis
+### Project Structure
+
+```text
+VizionDeck/
+├── native/viziondeck-helper/   # Rust native backend (Win32, WinRT, DXGI, WASAPI, MF)
+│   └── src/
+│       ├── main.rs             # Window/tray guard, running apps & icons, RPC loop
+│       ├── winrt.rs            # SMTC media session & Windows toast notifications
+│       ├── controls.rs         # Battery, Wi-Fi, volume, Windows quick shortcuts
+│       ├── wallpaper.rs        # Win11 24H2 Raised Desktop & WorkerW embedding
+│       ├── mf_player.rs        # Media Foundation live wallpaper player
+│       ├── recorder.rs         # DXGI/GDI capture, WASAPI audio, cursor/click telemetry
+│       └── exporter.rs         # MP4 compositor & hardware H.264/AAC exporter
+├── src/
+│   ├── main/                   # Electron main process, WindowManager, IPC, Updater
+│   ├── preload/                # Per-window context bridges
+│   ├── shared/                 # AppConfig schema & defaults
+│   └── renderer/
+│       ├── island/             # Dynamic Notch / Island UI
+│       ├── taskbar/            # Floating / Docked / Blurred Taskbar UI
+│       ├── launchpad/          # Classic & Applications Launchpad UI
+│       ├── widgets/            # Desktop Widgets UI
+│       ├── wallpaper/          # Live Wallpaper renderer
+│       ├── recorder/           # VizionDeck Studio Editor UI
+│       └── settings/           # Searchable Settings UI
+└── resources/icons/            # Application & tray icons
+```
 
 ---
 
-## 🚀 Getting Started
+## Development
 
 ### Prerequisites
 
-- Node.js 18+
-- npm 9+
-- Visual Studio 2022 with "Desktop development with C++" workload
-- Windows 11
+- **Windows 11**
+- **Node.js 20+** and **npm**
+- **Rust toolchain** (`cargo` / `rustc`) for building `viziondeck-helper.exe`
 
-### Install & Run
+### Setup & Run
 
 ```bash
-# Install dependencies
+# 1. Install Node dependencies
 npm install
 
-# Build native addon (requires VS2022 + node-gyp)
-npm run native:build
+# 2. Build the Rust native helper (release)
+cargo build --release --manifest-path native/viziondeck-helper/Cargo.toml
 
-# Start in development mode
+# 3. Start in development mode
 npm run dev
 ```
 
-### Build for Distribution
+### Build & Package Installer
 
 ```bash
+# Typecheck + production bundle + Windows NSIS installer (dist/)
+npx tsc -p tsconfig.node.json --noEmit
+npx tsc -p tsconfig.web.json --noEmit
 npm run package
 ```
 
 ---
 
-## 📁 Project Structure
+## License
 
-```
-VizionDeck/
-├── src/
-│   ├── main/           # Electron main process
-│   ├── preload/        # Context bridge scripts (per window)
-│   └── renderer/
-│       ├── taskbar/    # Floating taskbar UI
-│       ├── island/     # Dynamic Island UI
-│       ├── controls/   # Quick Controls panel
-│       ├── settings/   # Settings window
-│       └── shared/     # Shared components & hooks
-├── native/             # C++ native addon (Win32 / WinRT)
-│   └── src/
-│       ├── addon.cpp           # NAPI entry point
-│       ├── taskbar_manager.*   # Windows taskbar hide/show, app enumeration
-│       ├── media_session.*     # Windows Media Session (SMTC)
-│       ├── system_controls.*   # Volume, brightness, battery, Wi-Fi, BT
-│       └── window_hook.*       # Foreground window tracking
-└── resources/          # Icons and assets
-```
-
----
-
-## 🔧 Development
-
-### Native Addon
-
-The C++ addon (`native/`) must be compiled before first run:
-
-```bash
-# Install node-gyp globally if not present
-npm install -g node-gyp
-
-# Build the addon
-cd native
-node-gyp configure --msvs_version=2022
-node-gyp build
-```
-
-### IPC Channels
-
-| Channel | Direction | Description |
-|---|---|---|
-| `media:current` | main→renderer | Now-playing info |
-| `media:control` | renderer→main | play/pause/next/prev |
-| `volume:get/set` | bidirectional | Master volume |
-| `brightness:get/set` | bidirectional | Monitor brightness |
-| `taskbar:apps` | main→renderer | Running app list |
-| `wifi:status/set` | bidirectional | Wi-Fi state |
-| `bluetooth:status/set` | bidirectional | Bluetooth state |
-| `battery:status` | main→renderer | Battery info |
-| `config:get/set` | bidirectional | Settings persistence |
-
----
-
-## 🎨 Design Tokens
-
-```css
---glass-bg:     rgba(20, 20, 30, 0.72)
---glass-border: rgba(255, 255, 255, 0.14)
---glass-blur:   blur(32px) saturate(180%)
---glass-shadow: 0 8px 40px rgba(0,0,0,0.5)
---glass-radius: 22px
-```
-
----
-
-## ⚠️ Notes
-
-- **Hiding the Windows Taskbar** requires the app to restore it on exit (handled automatically)
-- **Monitor brightness** via DXVA2 may not work on all external monitors (depends on DDC/CI support)
-- **Bluetooth toggle** opens Windows Settings as a fallback (full programmatic control requires signed drivers)
-- Build the native addon with the **same Node.js bitness** (x64) as your Electron version
-
----
-
-## 📄 License
-
-MIT © VizionDeck
+MIT © [VizionDeck](https://github.com/Dhusyanth2005/vizion)

@@ -822,17 +822,6 @@ async function getElectronIcon(exePath: string): Promise<string> {
 
 // ─── C++ addon (optional) ─────────────────────────────────────────────────────
 
-let _addon: any = null
-function tryAddon(): any {
-  if (_addon !== null) return _addon
-  try {
-    const p = join(electronApp.getAppPath(), 'native/prebuilt/viziondeck_native.node')
-    _addon = require(p)
-    console.log('[NativeBridge] C++ addon loaded')
-  } catch { _addon = false }
-  return _addon || null
-}
-
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface AppInfo { pid: number; hwnd: number; title: string; exe: string; icon: string; aumid?: string }
@@ -2074,7 +2063,7 @@ ConvertTo-Json -InputObject @($deduped) -Compress -Depth 2
   },
 
   getAppIcon(_hwnd: number): string {
-    return tryAddon()?.getAppIcon?.(_hwnd) ?? ''
+    return ''
   },
 
   // ── Bring window to foreground ────────────────────────────────────────────

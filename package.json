@@ -1,6 +1,6 @@
 {
   "name": "viziondeck",
-  "version": "0.1.29",
+  "version": "0.1.30",
   "description": "iOS/macOS-inspired Liquid Glass desktop experience for Windows 11",
   "main": "out/main/index.js",
   "scripts": {
@@ -8,7 +8,6 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "package": "npm run build && electron-builder",
-    "native:build": "node-pre-gyp build --directory native",
     "postinstall": "electron-builder install-app-deps"
   },
   "keywords": [
@@ -26,7 +25,6 @@
     "electron-updater": "^6.8.11",
     "framer-motion": "^11.2.10",
     "lucide-react": "^1.84.0",
-    "node-addon-api": "^8.1.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
@@ -65,8 +63,7 @@
     },
     "files": [
       "out/**/*",
-      "resources/**/*",
-      "native/prebuilt/**/*"
+      "resources/**/*"
     ],
     "extraResources": [
       {

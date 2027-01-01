@@ -46,8 +46,8 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, GetWindowRect, IsWindow, PW_RENDERFULLCONTENT, SM_CXSCREEN,
-    SM_CYSCREEN,
+    GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowRect, IsIconic, IsWindow,
+    SetForegroundWindow, ShowWindow, PW_RENDERFULLCONTENT, SM_CXSCREEN, SM_CYSCREEN, SW_RESTORE,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
@@ -281,11 +281,16 @@ fn target_hwnd_from_source(source: &str) -> Option<isize> {
 fn capture_bounds(target_hwnd: Option<isize>) -> (i32, i32, u32, u32) {
     unsafe {
         if let Some(h) = target_hwnd {
-            let mut rc = RECT::default();
-            if GetWindowRect(windows::Win32::Foundation::HWND(h as _), &mut rc).is_ok() {
-                let w = ((rc.right - rc.left).max(64) as u32) & !1;
-                let h_px = ((rc.bottom - rc.top).max(64) as u32) & !1;
-                return (rc.left, rc.top, w, h_px);
+            let hwnd = windows::Win32::Foundation::HWND(h as _);
+            if !IsIconic(hwnd).as_bool() {
+                let mut rc = RECT::default();
+                if GetWindowRect(hwnd, &mut rc).is_ok() {
+                    let rw = (rc.right - rc.left).max(0) as u32;
+                    let rh = (rc.bottom - rc.top).max(0) as u32;
+                    if rw >= 200 && rh >= 120 {
+                        return (rc.left, rc.top, rw & !1, rh & !1);
+                    }
+                }
             }
         }
         let w = (GetSystemMetrics(SM_CXSCREEN).max(64) as u32) & !1;
@@ -340,7 +345,12 @@ impl GdiCapture {
     unsafe fn grab(&self, target_hwnd: Option<isize>, ox: i32, oy: i32, out_buf: &mut [u8]) {
         let mut ok = false;
         if let Some(h) = target_hwnd {
-            if PrintWindow(h, self.hdc_mem.0 as isize, PW_RENDERFULLCONTENT) != 0 {
+            let hwnd = windows::Win32::Foundation::HWND(h as _);
+            if IsIconic(hwnd).as_bool() {
+                return;
+            }
+            let is_fg = GetForegroundWindow().0 as isize == h;
+            if !is_fg && PrintWindow(h, self.hdc_mem.0 as isize, PW_RENDERFULLCONTENT) != 0 {
                 ok = true;
             }
         }
@@ -756,6 +766,16 @@ fn run_capture(
     let _mf_guard = MfGuard;
 
     let target_hwnd = target_hwnd_from_source(&req.source);
+    if let Some(h) = target_hwnd {
+        unsafe {
+            let hwnd = windows::Win32::Foundation::HWND(h as _);
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+                let _ = SetForegroundWindow(hwnd);
+                thread::sleep(Duration::from_millis(220));
+            }
+        }
+    }
     let (ox, oy, w, h) = capture_bounds(target_hwnd);
     let fps = req.fps.clamp(15, 60);
     let bitrate = if req.quality.eq_ignore_ascii_case("4k") {

@@ -131,9 +131,17 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
     }
     broadcastPinned()
   })
+  const launchDetachedExe = (exePath: string) => {
+    try {
+      const child = spawn(exePath, [], { detached: true, stdio: 'ignore' })
+      child.unref()
+    } catch {
+      void shell.openPath(exePath)
+    }
+  }
   ipcMain.handle('taskbar:launchInstalled', (_e, appId: string) => {
     if (appId && /\.exe$/i.test(appId.trim())) {
-      void shell.openPath(appId.trim())
+      launchDetachedExe(appId.trim())
       return
     }
     native.launchInstalledApp(appId)
@@ -165,7 +173,7 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
         label: 'Open',
         click: () => {
           if (/\.exe$/i.test(payload.appId!.trim())) {
-            void shell.openPath(payload.appId!.trim())
+            launchDetachedExe(payload.appId!.trim())
           } else {
             native.launchInstalledApp(payload.appId!)
           }

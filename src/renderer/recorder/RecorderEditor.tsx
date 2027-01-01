@@ -345,6 +345,12 @@ export const RecorderEditor: React.FC = () => {
   }, [proj.trimStartMs, proj.trimEndMs])
 
   useEffect(() => {
+    if (videoPath && videoRef.current) {
+      videoRef.current.load()
+    }
+  }, [videoPath])
+
+  useEffect(() => {
     if (videoRef.current) videoRef.current.playbackRate = proj.speed
   }, [proj.speed])
 
@@ -632,8 +638,10 @@ export const RecorderEditor: React.FC = () => {
       {videoPath && (
         <video
           ref={videoRef}
-          src={`file:///${videoPath.replace(/\\/g, '/')}`}
-          style={{ display: 'none' }}
+          preload="auto"
+          playsInline
+          src={encodeURI(`file:///${videoPath.replace(/\\/g, '/')}`)}
+          style={{ position: 'fixed', width: 2, height: 2, opacity: 0, pointerEvents: 'none', left: -10, top: -10 }}
           onLoadedMetadata={(e) => {
             const v = e.currentTarget
             const ms = Math.round(v.duration * 1000)
@@ -641,6 +649,9 @@ export const RecorderEditor: React.FC = () => {
               setDurationMs(ms)
               if (proj.trimEndMs === 0) patchProj({ trimEndMs: ms })
             }
+          }}
+          onError={() => {
+            setStatusMsg('Video file could not be loaded')
           }}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}

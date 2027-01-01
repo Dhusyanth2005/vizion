@@ -1202,14 +1202,22 @@ export const Island: React.FC = () => {
                     ))}
                   </div>
                 </div>
-              ) : (
-                <div className="pill-idle">
-                  <div className="pill-dot" style={{ background: accent }} />
-                  <span className="pill-label" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {fmtRestingClock(restingNow)}
-                  </span>
-                </div>
-              )}
+              ) : (() => {
+                const idleColorStyle = isGlass
+                  ? { color: '#ffffff', textShadow: '0 1px 4px rgba(0,0,0,0.35)' }
+                  : { color: isLight ? 'rgba(0,0,0,0.72)' : 'rgba(255,255,255,0.72)' }
+                return (
+                  <div className="pill-idle" style={idleColorStyle}>
+                    {restingNow.getHours() >= 6 && restingNow.getHours() < 18
+                      ? <Sun size={12} strokeWidth={2.2} style={{ flexShrink: 0 }} />
+                      : <Moon size={12} strokeWidth={2.2} style={{ flexShrink: 0 }} />
+                    }
+                    <span className="pill-label" style={{ fontVariantNumeric: 'tabular-nums', color: 'inherit' }}>
+                      {fmtRestingClock(restingNow)}
+                    </span>
+                  </div>
+                )
+              })()}
             </motion.div>
         )}
 

@@ -24,7 +24,8 @@ use windows_sys::Win32::Graphics::Gdi::{
     BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
 };
 use windows_sys::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+    OpenProcess, QueryFullProcessImageNameW, SetProcessWorkingSetSize, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SET_QUOTA,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, FindWindowExW, FindWindowW, GetClassLongPtrW, GetClassNameW, GetForegroundWindow,
@@ -507,6 +508,22 @@ fn has_flag(flag: &str) -> bool {
     std::env::args().any(|a| a == flag)
 }
 
+fn trim_process_working_set(pid: u32) {
+    if pid == 0 {
+        return;
+    }
+    unsafe {
+        let h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if !h.is_null() {
+            let _ = windows::Win32::System::ProcessStatus::K32EmptyWorkingSet(
+                windows::Win32::Foundation::HANDLE(h as _),
+            );
+            let _ = SetProcessWorkingSetSize(h, usize::MAX, usize::MAX);
+            CloseHandle(h);
+        }
+    }
+}
+
 fn enable_dpi_awareness() {
     // Enable Per-Monitor DPI Awareness V2 dynamically so 125%/150% laptops report exact physical pixels
     extern "system" {
@@ -547,6 +564,12 @@ fn main() {
                         break;
                     } else if t == "restore-taskbar" {
                         restore_all_trays();
+                    } else if let Some(pids_str) = t.strip_prefix("TRIM:") {
+                        for part in pids_str.split(',') {
+                            if let Ok(pid) = part.trim().parse::<u32>() {
+                                trim_process_working_set(pid);
+                            }
+                        }
                     } else if t == "WP_STOP" {
                         mf_player::send(mf_player::MfCmd::Stop);
                     } else if let Some(rest) = t.strip_prefix("WP_MUTE:") {

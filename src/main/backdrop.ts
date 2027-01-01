@@ -154,7 +154,7 @@ async function captureScreenPayloadForWindow(
     const thumb = sources[0].thumbnail
     if (!thumb || thumb.isEmpty()) return null
 
-    const jpeg = thumb.toJPEG(82)
+    const jpeg = thumb.toJPEG(72)
     const payload: BackdropWallpaperPayload = {
       dataUrl: `data:image/jpeg;base64,${jpeg.toString('base64')}`,
       screenW,

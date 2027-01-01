@@ -15,6 +15,55 @@ let stopMediaWatcher:   (() => void) | null = null
 let stopAppsWatcher:    (() => void) | null = null
 let stopBtGuardWatcher: (() => void) | null = null
 let mediaEpoch = 0
+let cachedBinEmptyB64: string | null = null
+let cachedBinFullB64: string | null = null
+
+function isRecycleBinFull(): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        '(New-Object -ComObject Shell.Application).NameSpace(10).Items().Count',
+      ],
+      { windowsHide: true, timeout: 2500 },
+      (err, stdout) => {
+        if (err) {
+          resolve(false)
+          return
+        }
+        const count = parseInt(String(stdout).trim(), 10)
+        resolve(!Number.isNaN(count) && count > 0)
+      },
+    )
+  })
+}
+
+async function getCustomBinIcon(): Promise<string> {
+  const full = await isRecycleBinFull()
+  if (full && cachedBinFullB64) return cachedBinFullB64
+  if (!full && cachedBinEmptyB64) return cachedBinEmptyB64
+
+  const base = app.isPackaged ? process.resourcesPath : app.getAppPath()
+  const fileName = full ? 'bin-full.png' : 'bin-empty.png'
+  const candidates = [
+    join(base, 'resources', 'icons', fileName),
+    join(app.getAppPath(), 'resources', 'icons', fileName),
+  ]
+  for (const p of candidates) {
+    if (existsSync(p)) {
+      try {
+        const b64 = readFileSync(p).toString('base64')
+        if (full) cachedBinFullB64 = b64
+        else cachedBinEmptyB64 = b64
+        return b64
+      } catch { /* ignore */ }
+    }
+  }
+  return native.getRecycleBinIcon()
+}
 
 export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void {
 
@@ -312,7 +361,7 @@ export function setupIpcHandlers(wm: WindowManager, config: ConfigManager): void
   ipcMain.handle('system:recycleBin', () => {
     spawn('explorer.exe', ['shell:RecycleBinFolder'], { detached: true, stdio: 'ignore' }).unref()
   })
-  ipcMain.handle('system:recycleBinIcon', () => native.getRecycleBinIcon())
+  ipcMain.handle('system:recycleBinIcon', () => getCustomBinIcon())
   ipcMain.handle('system:stats', () => {
     const cpus = os.cpus()
     let idle = 0, total = 0

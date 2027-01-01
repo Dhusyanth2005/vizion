@@ -82,6 +82,7 @@ struct ClickEvent {
     pressed: bool,
 }
 
+#[allow(dead_code)]
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct EventsFile {

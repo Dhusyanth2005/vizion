@@ -14,6 +14,7 @@
 
   <p>
     <a href="https://github.com/Dhusyanth2005/vizion/releases/latest">Download Installer</a> •
+    <a href="#screenshots">Screenshots</a> •
     <a href="#features">Features</a> •
     <a href="#architecture">Architecture</a> •
     <a href="#development">Development</a>
@@ -28,6 +29,85 @@
 
 ---
 
+## Screenshots
+
+### Desktop Experience
+
+<p align="center">
+  <img src="resources/readme/fullview.png" alt="VizionDeck Desktop Overview" width="100%" />
+</p>
+
+<p align="center">
+  <img src="resources/readme/fullview2.png" alt="VizionDeck Liquid Glass & Widgets" width="100%" />
+</p>
+
+### Dynamic Notch & Island Modules
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="resources/readme/music.png" alt="Music Player & Lyrics" width="380" height="193" /><br />
+      <strong>SMTC Music &amp; Synced Lyrics</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="resources/readme/music-accent.jpg" alt="Dynamic Album-Art Accent" width="380" height="193" /><br />
+      <strong>Dynamic Album-Art Glow &amp; Controls</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="resources/readme/dashboard.png" alt="Dashboard & Focus" width="380" height="193" /><br />
+      <strong>Dashboard &amp; Pomodoro Focus</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="resources/readme/notification.png" alt="Notifications" width="380" height="193" /><br />
+      <strong>Windows Toast Notifications</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="resources/readme/self.png" alt="File Shelf" width="380" height="193" /><br />
+      <strong>Drag &amp; Drop File Shelf</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="resources/readme/clipboard.png" alt="Clipboard History" width="380" height="193" /><br />
+      <strong>Clipboard History</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="resources/readme/screentimer.png" alt="Screen Time" width="380" height="193" /><br />
+      <strong>App Screen Time</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="resources/readme/studiorecorder.png" alt="Studio Screen Recorder" width="380" height="193" /><br />
+      <strong>Studio Screen Recorder</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="resources/readme/quickcontrols.png" alt="Quick Controls" width="380" height="193" /><br />
+      <strong>System Quick Controls</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="resources/readme/audio.png" alt="Calls & Audio Devices" width="380" height="193" /><br />
+      <strong>Audio Devices &amp; Mic Control</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="resources/readme/quicklinks.png" alt="Quick Links" width="380" height="193" /><br />
+      <strong>Quick Links</strong>
+    </td>
+    <td align="center" width="50%">
+      <img src="resources/readme/reminder.jpg" alt="Liquid Glass Reminder" width="380" height="193" /><br />
+      <strong>Liquid Glass Reminders</strong>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## Features
 
 | Feature | Highlights |
@@ -37,7 +117,7 @@
 | **App Launchpad** | Instant categorized app launcher supporting **Classic** fullscreen and compact macOS **Applications** card layouts. |
 | **Desktop Widgets** | Draggable, resizable desktop-only widgets: **Weather** (Default, Ring, SVG Art), **Calendar** (Week, Ring, Arc, expandable Month), **To-Do**, **Date & Time** (transparent Anurati clock), **Focus Timer**, **Task Manager** (CPU/RAM & per-app memory), and **Screen Timer**. |
 | **Static & Live Wallpapers** | Apply static images directly via Win32 (`0%` RAM/GPU) or play **MP4 / WebM / MOV / MKV / GIF** live wallpapers embedded behind desktop icons via Windows Media Foundation — with automatic pause on fullscreen, maximized windows, and battery. |
-| **Studio Screen Recorder & Editor** | Built into the Notch (**Scissors** tab, `Ctrl+Shift+F9`) with `0 MB` idle RAM, 3-second start countdown, DXGI/GDI screen & window capture, WASAPI dual audio (Mic + System), and an on-demand **VizionDeck Studio** editor with auto-zoom click keyframes, smooth cursor paths, background/corner/shadow styling, timeline trimming, and hardware-accelerated **MP4 export**. |
+| **Studio Screen Recorder & Editor** | Built into the Notch (**Video** tab, `Ctrl+Shift+F9`) with `0 MB` idle RAM. Records full screen or a single window with Mic + System audio, then opens **VizionDeck Studio** for automatic **zoom-in & zoom-out click effects**, **fluid cursor smoothing**, custom backgrounds/padding/shadows (`16:9`, `1:1`, `9:16`), timeline trimming, and fast **MP4 export**. |
 | **Liquid Glass & Themes** | Choose **Liquid Glass**, **Forest**, **Black**, **White**, **Lavender**, or **Acrylic** surfaces, dynamic accent colors (auto-synced to album art or custom), corner radius control, and Google Fonts (**Inter**, **Segoe UI**, **Google Sans**, **Raleway**, **Playfair Display**, **Ubuntu**). |
 | **Searchable Settings & Auto-Updates** | Instant settings search, startup toggle, and one-click in-app updates via GitHub Releases. |
 

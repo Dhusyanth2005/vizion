@@ -8,3 +8,4 @@ native/viziondeck-helper/target/
 *.tsbuildinfo
 .env
 *.log
+optimizewithrust.md

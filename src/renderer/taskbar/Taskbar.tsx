@@ -175,12 +175,23 @@ export const Taskbar: React.FC = () => {
     return () => clearInterval(id)
   }, [visible, api])
 
-  // ── Load pinned list, metadata & Recycle Bin icon once ─────────────────
+  // ── Load pinned list, metadata & Recycle Bin icon ──────────────────────
   useEffect(() => {
     api?.getPinned?.().then((p: string[]) => setPinnedExes(p ?? []))
     api?.getPinnedMeta?.().then((m: Record<string, PinnedMeta>) => setPinnedMeta(m ?? {}))
     api?.getRecycleBinIcon?.().then((b64: string) => { if (b64) setBinIcon(b64) })
   }, [api])
+
+  // Refresh empty/full Recycle Bin icon whenever taskbar becomes visible & every 5s while visible
+  useEffect(() => {
+    if (!visible) return
+    const refresh = () => {
+      api?.getRecycleBinIcon?.().then((b64: string) => { if (b64) setBinIcon(b64) })
+    }
+    refresh()
+    const id = setInterval(refresh, 5000)
+    return () => clearInterval(id)
+  }, [visible, api])
 
   // ── Merge helper (stable ref-based) ──────────────────────────────────
   const mergeApps = useCallback((raw: AppInfo[], pinned: string[], meta: Record<string, PinnedMeta>) => {

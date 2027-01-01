@@ -2718,6 +2718,13 @@ ${CORE_AUDIO_VOL_CS}
     sendControlCmd(`WINTRAY:${arg}`)
   },
 
+  trimMemory(pids: number[]): void {
+    if (!_win32UsingHelper || !_win32Child?.stdin?.writable || pids.length === 0) return
+    try {
+      _win32Child.stdin.write(`TRIM:${pids.join(',')}\n`)
+    } catch { /* ignore */ }
+  },
+
   // ── Pause playing music when Bluetooth radio or default audio device changes
   watchBluetoothTransition(onPaused: () => void): () => void {
     _winrtBtListeners.add(onPaused)

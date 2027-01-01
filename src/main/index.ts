@@ -1,4 +1,4 @@
-import { app, BrowserWindow, Tray, powerMonitor } from 'electron'
+import { app, BrowserWindow, Tray, powerMonitor, session } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import { WindowManager } from './windowManager'
@@ -13,6 +13,20 @@ import { spawnSync } from 'child_process'
 let windowManager: WindowManager
 let tray: Tray | null = null
 let stopTaskbarGuard: (() => void) | null = null
+let memTrimTimer: ReturnType<typeof setInterval> | null = null
+
+// Compact V8 heaps & disable Chromium's idle spare renderer before app ready
+app.commandLine.appendSwitch('js-flags', '--optimize-for-size --max-old-space-size=96')
+app.commandLine.appendSwitch('disable-features', 'SpareRendererForSitePerProcess,BackForwardCache')
+app.commandLine.appendSwitch('renderer-process-limit', '3')
+
+function trimElectronMemory(): void {
+  try {
+    void session.defaultSession.clearCache().catch(() => {})
+    const pids = app.getAppMetrics().map((m) => m.pid)
+    native.trimMemory(pids)
+  } catch { /* best-effort */ }
+}
 
 // ── Restore taskbar on ANY exit path ─────────────────────────────────────────
 // Called synchronously so it runs even on SIGTERM / force-kill
@@ -68,6 +82,9 @@ app.whenReady().then(async () => {
 
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
+    window.on('closed', () => {
+      setTimeout(trimElectronMemory, 500)
+    })
   })
 
   const configManager = new ConfigManager()
@@ -96,6 +113,9 @@ app.whenReady().then(async () => {
   stopTaskbarGuard = native.startTaskbarGuard()
   screenTime.start()
 
+  setTimeout(trimElectronMemory, 8000)
+  memTrimTimer = setInterval(trimElectronMemory, 60_000)
+
   powerMonitor.on('lock-screen', () => {
     windowManager?.setScreenLocked(true)
   })
@@ -118,6 +138,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('before-quit', () => {
+  if (memTrimTimer) { clearInterval(memTrimTimer); memTrimTimer = null }
   windowManager?.destroyWallpaperWindow()
   screenTime.flush()
   restoreTaskbar()

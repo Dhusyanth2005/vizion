@@ -13,7 +13,7 @@ import {
   SkipBack, SkipForward, Play, Pause,
   Wifi, Bluetooth, Moon, Volume2, VolumeX, Sun, Battery, BatteryCharging,
   Mic, MicOff, Camera, ChevronDown, Minus, Plus, CloudSun, Clock,
-  ArrowDown, ArrowUp, Trash2, Copy, ExternalLink, FileText, FolderOpen, Upload, X, Check, Image as ImageIcon, List, Link2, RotateCcw, Cloud, CloudRain, CloudLightning, CloudSnow, Scissors, Square, Monitor, AppWindow
+  ArrowDown, ArrowUp, Trash2, Copy, ExternalLink, FileText, FolderOpen, Upload, X, Check, Image as ImageIcon, List, Link2, RotateCcw, Cloud, CloudRain, CloudLightning, CloudSnow, Video, Square, Monitor, AppWindow
 } from 'lucide-react'
 import './island.css'
 import FileTypeIcon from './FileTypeIcon'
@@ -951,7 +951,7 @@ export const Island: React.FC = () => {
     { id: 'clipboard',     Icon: Clipboard,         title: 'Clipboard'     },
     { id: 'dashboard',     Icon: LayoutGrid,        title: 'Dashboard'     },
     { id: 'screentime',    Icon: Clock,             title: 'Screen Time'   },
-    ...(recorderEnabled ? [{ id: 'recorder' as Tab, Icon: Scissors, title: 'Screen Recorder' }] : []),
+    ...(recorderEnabled ? [{ id: 'recorder' as Tab, Icon: Video, title: 'Screen Recorder' }] : []),
     { id: 'controls',      Icon: SlidersHorizontal, title: 'Controls'      },
     { id: 'calls',         Icon: Headphones,        title: 'Calls & Audio' },
   ]

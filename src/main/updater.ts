@@ -1,5 +1,6 @@
 import { app, BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { native } from './nativeBridge'
 
 export type UpdateState = {
   status: 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
@@ -123,5 +124,15 @@ export async function downloadUpdate(): Promise<UpdateState> {
 
 export function installUpdate(): void {
   if (!app.isPackaged) return
-  autoUpdater.quitAndInstall()
+  try {
+    native.showWindowsTaskbar()
+  } catch { /* ignore */ }
+  for (const win of BrowserWindow.getAllWindows()) {
+    try {
+      if (!win.isDestroyed()) win.destroy()
+    } catch { /* ignore */ }
+  }
+  setImmediate(() => {
+    autoUpdater.quitAndInstall(true, true)
+  })
 }

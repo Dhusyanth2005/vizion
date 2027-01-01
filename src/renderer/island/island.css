@@ -152,7 +152,7 @@ html, body, #root {
   left: var(--notch-ear, 0px); right: var(--notch-ear, 0px);
   z-index: 1; display: flex; align-items: center; padding: 0 10px;
 }
-.pill-idle { display: flex; align-items: center; gap: 7px; padding: 0 4px; }
+.pill-idle { display: flex; align-items: center; justify-content: center; width: 100%; gap: 7px; padding: 0 6px; }
 .pill-dot  { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.3); flex-shrink: 0; }
 .pill-label { color: rgba(255,255,255,0.5); font-size: 12px; font-weight: 500; }
 

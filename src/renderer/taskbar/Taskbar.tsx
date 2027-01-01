@@ -362,7 +362,7 @@ export const Taskbar: React.FC = () => {
   return (
     <div
       className={`taskbar-wrapper mode-${taskbarMode}`}
-      style={{ paddingBottom: isDocked ? 0 : isBlurred ? 6 : isGlass ? 24 : 12 }}
+      style={{ paddingBottom: isDocked ? 0 : isBlurred ? 6 : isGlass ? 24 : 10 }}
       onMouseLeave={() => dockMouseX.set(Infinity)}
     >
       {isBlurred && visible && (

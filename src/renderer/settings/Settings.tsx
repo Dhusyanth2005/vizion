@@ -120,6 +120,7 @@ const SETTINGS_SEARCH_INDEX: SearchEntry[] = [
   { tab: 'notch', label: 'Notch style', desc: 'Switch between floating Island and top-attached Notch.', keywords: 'island notch mode' },
   { tab: 'notch', label: 'Open at Music', desc: 'Always open directly to the Music tab when hovering the notch.', keywords: 'music tab default' },
   { tab: 'notch', label: 'Show resting title', desc: 'Display the active app or playing track title while collapsed.', keywords: 'pill title collapsed' },
+  { tab: 'notch', label: 'Resting clock format', desc: 'Choose 12-hour or 24-hour clock format when idle.', keywords: 'clock time 12h 24h resting pill' },
   { tab: 'notch', label: 'Title card art', desc: 'Show album artwork inside the collapsed notch pill.', keywords: 'album cover art' },
   { tab: 'notch', label: 'Show volume control', desc: 'Include the volume slider in the Music view.', keywords: 'audio volume slider' },
   { tab: 'notch', label: 'Show lyrics', desc: 'Display synced lyrics when available in Music.', keywords: 'lyrics song' },
@@ -1827,6 +1828,32 @@ export const Settings: React.FC = () => {
                     onChange={setShowRestingTitle}
                     label="Show title in resting"
                   />
+                </div>
+                <div style={styles.row}>
+                  <div style={styles.rowText}>
+                    <div style={styles.rowLabel}>Resting clock format</div>
+                    <div style={styles.rowDesc}>
+                      Time format shown inside the collapsed notch when no music is playing
+                    </div>
+                  </div>
+                  <div style={styles.chipGrid}>
+                    {(['12h', '24h'] as const).map((fmt) => {
+                      const active = (config.notch.restingClockFormat ?? '12h') === fmt
+                      return (
+                        <button
+                          key={fmt}
+                          type="button"
+                          onClick={() => patchConfig({ notch: { restingClockFormat: fmt } })}
+                          style={{
+                            ...styles.chipBtn,
+                            ...(active ? { background: config.appearance.accentColor, color: '#fff', borderColor: 'transparent' } : {}),
+                          }}
+                        >
+                          {fmt === '12h' ? '12-Hour' : '24-Hour'}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
                 <div style={styles.row}>
                   <div style={styles.rowText}>

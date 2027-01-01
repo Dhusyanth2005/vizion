@@ -136,6 +136,7 @@ export interface AppearanceConfig {
 export interface NotchConfig {
   mode: NotchMode
   showRestingTitle: boolean
+  restingClockFormat?: '12h' | '24h'
   titleCardArt: boolean
   showVolumeControl: boolean
   showLyrics: boolean
@@ -268,6 +269,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
   notch: {
     mode: 'island',
     showRestingTitle: true,
+    restingClockFormat: '12h',
     titleCardArt: false,
     showVolumeControl: true,
     showLyrics: true,

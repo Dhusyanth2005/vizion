@@ -39,6 +39,7 @@ export const Island: React.FC = () => {
   const [tab,        setTab]        = useState<Tab>('music')
   const ambientBg = config.notch.titleCardArt
   const [media,      setMedia]      = useState<MediaInfo | null>(null)
+  const [restingNow, setRestingNow] = useState(() => new Date())
   const [artColor,   setArtColor]   = useState('#d8b4fe')
   const [recState,   setRecState]   = useState<{
     recording: boolean
@@ -262,9 +263,12 @@ export const Island: React.FC = () => {
   const currentRadius = expanded ? Math.max(14, config.appearance.cornerRadius + 6) : activeReminder ? 24 : (isNotchMode ? 14 : 999)
   const recCountdown  = recState.countdown ?? 0
   const isRecCompact  = !expanded && !activeReminder && (recState.recording || recCountdown > 0)
+  const isIdleClock   = !expanded && !activeReminder && !liveNotif && !media && !isRecCompact
   const restPillW     = isRecCompact
     ? 116
-    : (!expanded && !activeReminder && !liveNotif && media && !config.notch.showRestingTitle) ? 128 : PILL_W
+    : isIdleClock
+      ? 94
+      : (!expanded && !activeReminder && !liveNotif && media && !config.notch.showRestingTitle) ? 128 : PILL_W
   const notchEar      = isNotchMode ? 14 : 0
   const targetW       = (expanded ? EXP_W : activeReminder ? 480 : restPillW) + notchEar * 2
   const targetH       = expanded ? (tab === 'dashboard' && showReminderForm ? EXP_H + 50 : EXP_H) : activeReminder ? 74 : PILL_H
@@ -621,6 +625,23 @@ export const Island: React.FC = () => {
     }).catch(() => {})
     return () => { alive = false }
   }, [expanded, tab, api])
+
+  useEffect(() => {
+    if (expanded || media) return
+    setRestingNow(new Date())
+    const id = setInterval(() => setRestingNow(new Date()), 10_000)
+    return () => clearInterval(id)
+  }, [expanded, media])
+
+  const fmtRestingClock = (d: Date) => {
+    const hrs = d.getHours()
+    const mins = String(d.getMinutes()).padStart(2, '0')
+    if ((config.notch.restingClockFormat ?? '12h') === '24h') {
+      return `${String(hrs).padStart(2, '0')}:${mins}`
+    }
+    const h12 = hrs % 12 || 12
+    return `${String(h12).padStart(2, '0')}:${mins}`
+  }
 
   const fmtRecTime = (sec: number) => {
     const m = Math.floor(sec / 60)
@@ -1183,8 +1204,10 @@ export const Island: React.FC = () => {
                 </div>
               ) : (
                 <div className="pill-idle">
-                  <div className="pill-dot" />
-                  <span className="pill-label">VizionDeck</span>
+                  <div className="pill-dot" style={{ background: accent }} />
+                  <span className="pill-label" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {fmtRestingClock(restingNow)}
+                  </span>
                 </div>
               )}
             </motion.div>
